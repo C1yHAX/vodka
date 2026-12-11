@@ -296,7 +296,6 @@ export const extraLocales: Partial<Record<Language, Record<string, string>>> = {
     'Aircraft Yaw Right (Flight Key)': 'Flugzeug: Seitenruder rechts (Flugtaste)',
     'Pilot seat: yaw right, in addition to Aircraft Yaw Right. D by default.':
       'Pilotensitz: nach rechts drehen, zusätzlich zu „Seitenruder rechts“. Standard: D.',
-    'Walk, Horn, Radio & Flight Keys': 'Gehen, Hupe, Radio & Flugtasten',
     'Walk (hold)': 'Gehen (halten)',
     'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.':
       'Zu Fuß halten, um langsam zu gehen (der linke Stick wird auf 40 % gekürzt). Standard: G.',

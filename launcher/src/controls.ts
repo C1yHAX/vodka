@@ -357,16 +357,10 @@ export const keybindGroups: KeybindGroupMeta[] = [
     title: 'Vehicles & Aircraft',
     actions: [
       { key: 'Handbrake', label: 'Handbrake', pad: 'Car A', description: 'Car handbrake while driving; Space stays Jump on foot and boats.' },
-      { key: 'AircraftYawLeft', label: 'Aircraft Yaw Left', pad: 'Air X', description: 'Rudder yaw left while flying planes, helicopters, or blimps (Q by default).' },
-      { key: 'AircraftYawRight', label: 'Aircraft Yaw Right', pad: 'Air B', description: 'Rudder yaw right while flying planes, helicopters, or blimps (E by default).' },
-    ],
-  },
-  {
-    title: 'Walk, Horn, Radio & Flight Keys',
-    actions: [
-      { key: 'Walk', label: 'Walk (hold)', pad: 'Walk', description: 'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.' },
       { key: 'Horn', label: 'Horn', pad: 'Car LS', description: 'Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.' },
       { key: 'Radio', label: 'Radio / Vehicle Menu', pad: 'Car D-Left', description: 'At the wheel: opens the radio / vehicle menu (D-Pad Left); outside a vehicle the key keeps its usual action. Q by default.' },
+      { key: 'AircraftYawLeft', label: 'Aircraft Yaw Left', pad: 'Air X', description: 'Rudder yaw left while flying planes, helicopters, or blimps (Q by default).' },
+      { key: 'AircraftYawRight', label: 'Aircraft Yaw Right', pad: 'Air B', description: 'Rudder yaw right while flying planes, helicopters, or blimps (E by default).' },
       { key: 'FlightThrottleUp', label: 'Aircraft Throttle Up / Climb', pad: 'Air RT', description: 'Pilot seat: more throttle, helicopters climb. While any flight key is bound, flight keys fly instead of their on-foot action. W by default.' },
       { key: 'FlightThrottleDown', label: 'Aircraft Throttle Down / Descend', pad: 'Air LT', description: 'Pilot seat: less throttle or brake, helicopters descend. S by default.' },
       { key: 'FlightYawLeft', label: 'Aircraft Yaw Left (Flight Key)', pad: 'Air X', description: 'Pilot seat: yaw left, in addition to Aircraft Yaw Left. A by default.' },
@@ -387,6 +381,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'MoveLeft', label: 'Move Left / Steer Left', pad: 'LS Left', description: 'Strafe or steer left.' },
       { key: 'MoveRight', label: 'Move Right / Steer Right', pad: 'LS Right', description: 'Strafe or steer right.' },
       { key: 'Sprint', label: 'Auto-Sprint Key (Optional)', pad: 'Sprint', description: 'Optional extra auto-sprint key (Shift already sprints via A on Classic scheme).' },
+      { key: 'Walk', label: 'Walk (hold)', pad: 'Walk', description: 'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.' },
     ],
   },
   {
