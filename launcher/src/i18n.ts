@@ -1,3 +1,4 @@
+import { controlsLocales } from './locales/controls'
 import { extraLocales, zhCNExtra } from './locales/extra'
 import { zhCN } from './locales/zh-CN'
 import type { Language } from './types'
@@ -34,11 +35,11 @@ export function getLanguage(): Language {
 
 function lookup(source: string): string {
   if (language === 'en') return source
-  if (language === 'zh-CN') {
-    return Object.hasOwn(ZH_CN_MERGED, source) ? ZH_CN_MERGED[source] : source
-  }
-  const table = extraLocales[language]
-  return table && Object.hasOwn(table, source) ? table[source] : source
+  const table = language === 'zh-CN' ? ZH_CN_MERGED : extraLocales[language]
+  if (table && Object.hasOwn(table, source)) return table[source]
+  // Controls tab texts the tables above lack (cnf-steuerung, see locales/controls.ts).
+  const controls = controlsLocales[language]
+  return controls && Object.hasOwn(controls, source) ? controls[source] : source
 }
 
 /** Translates `source` into the active launcher language, falling back to English. */
