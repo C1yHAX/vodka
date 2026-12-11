@@ -304,7 +304,8 @@ impl Default for NativeActionSettings {
             enabled: true,
             wheel_weapon_switch: true,
             headlights: b'H',
-            quick_throw: b'G',
+            // B, not G: G walks on foot and works the landing gear in aircraft ([`SeatKey`]).
+            quick_throw: b'B',
             switch_shoulder: b'X',
             dive: 0x11, // Ctrl
             vehicle_aim: 2, // Mouse2
@@ -328,6 +329,7 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "MoveLeft", aliases: &[], label: "Strafe / Steer Left", about: "Left stick left.", default_text: "A" },
     ControlMeta { key: "MoveRight", aliases: &[], label: "Strafe / Steer Right", about: "Left stick right.", default_text: "D" },
     ControlMeta { key: "Sprint", aliases: &[], label: "Auto-Sprint (Optional)", about: "Optional dedicated sprint key while moving (uses SprintMode: tap/holda/click/hold). Default none since A = Shift, Enter.", default_text: "none" },
+    ControlMeta { key: "Walk", aliases: &[], label: "Walk (Hold, On Foot)", about: "Hold on foot to walk slowly: the left stick is shortened to 40%.", default_text: "G" },
     ControlMeta { key: "RT", aliases: &[], label: "Shoot / Right Trigger", about: "Right trigger (shoot on foot, throttle up in aircraft).", default_text: "Mouse1" },
     ControlMeta { key: "LT", aliases: &[], label: "Aim / Left Trigger", about: "Left trigger (aim on foot, throttle down in aircraft).", default_text: "Mouse2" },
     ControlMeta { key: "A", aliases: &[], label: "Sprint / Confirm (A)", about: "Xbox A button: sprint/run, swim faster, confirm in menus (Shift + Enter by default).", default_text: "Shift, Enter" },
@@ -348,8 +350,20 @@ pub(crate) const CONTROLS: &[ControlMeta] = &[
     ControlMeta { key: "Handbrake", aliases: &[], label: "Driving Handbrake (A)", about: "Land-vehicle handbrake when KeyboardDriving=1 (boats keep Space=X to jump).", default_text: "Space" },
     ControlMeta { key: "AircraftYawLeft", aliases: &["aircraft_yaw_left", "YawLeft"], label: "Aircraft Yaw Left (X)", about: "Yaw left in aircraft when KeyboardDriving=1 (Space fires RB when Q is yaw).", default_text: "Q" },
     ControlMeta { key: "AircraftYawRight", aliases: &["aircraft_yaw_right", "YawRight"], label: "Aircraft Yaw Right (B)", about: "Yaw right in aircraft when KeyboardDriving=1 (default E; Delete disables).", default_text: "E" },
+    ControlMeta { key: "Horn", aliases: &[], label: "Horn (At the Wheel)", about: "Hold at the wheel to sound the horn (LS) instead of the key's on-foot action (KeyboardDriving=1).", default_text: "E" },
+    ControlMeta { key: "Radio", aliases: &[], label: "Radio / Vehicle Menu (At the Wheel)", about: "At the wheel: D-Pad Left (radio / vehicle menu) instead of the key's on-foot action (KeyboardDriving=1).", default_text: "Q" },
+    ControlMeta { key: "FlightThrottleUp", aliases: &[], label: "Aircraft Throttle Up / Climb (RT)", about: "Pilot seat (KeyboardDriving=1): throttle up, helicopters climb. While any Flight key is bound, flight keys fly instead of their on-foot action.", default_text: "W" },
+    ControlMeta { key: "FlightThrottleDown", aliases: &[], label: "Aircraft Throttle Down / Descend (LT)", about: "Pilot seat: throttle down or brake, helicopters descend.", default_text: "S" },
+    ControlMeta { key: "FlightYawLeft", aliases: &[], label: "Aircraft Yaw Left, Flight Key (X)", about: "Pilot seat: yaw left besides AircraftYawLeft (its own line, so older versions still read bindings.ini).", default_text: "A" },
+    ControlMeta { key: "FlightYawRight", aliases: &[], label: "Aircraft Yaw Right, Flight Key (B)", about: "Pilot seat: yaw right besides AircraftYawRight.", default_text: "D" },
+    ControlMeta { key: "FlightPitchDown", aliases: &[], label: "Aircraft Nose Down (LS Up)", about: "Pilot seat: pitch forward (nose down).", default_text: "Num8" },
+    ControlMeta { key: "FlightPitchUp", aliases: &[], label: "Aircraft Nose Up (LS Down)", about: "Pilot seat: pitch back (nose up, take off).", default_text: "Num5" },
+    ControlMeta { key: "FlightRollLeft", aliases: &[], label: "Aircraft Roll Left (LS Left)", about: "Pilot seat: roll left.", default_text: "Num4" },
+    ControlMeta { key: "FlightRollRight", aliases: &[], label: "Aircraft Roll Right (LS Right)", about: "Pilot seat: roll right.", default_text: "Num6" },
+    ControlMeta { key: "FlightFire", aliases: &[], label: "Aircraft Fire (RB)", about: "Pilot seat: fire the aircraft's weapons.", default_text: "Space" },
+    ControlMeta { key: "FlightGear", aliases: &[], label: "Aircraft Landing Gear (LS)", about: "Pilot seat: raise or lower the landing gear.", default_text: "G" },
     ControlMeta { key: "Headlights", aliases: &["headlights"], label: "Vehicle Headlights (Native)", about: "Native PC headlights toggle in cars without ducking (requires NativeActions=1).", default_text: "H" },
-    ControlMeta { key: "QuickThrow", aliases: &["quick_throw"], label: "Quick Throw / Detonate", about: "Native PC quick-throw while aiming and detonate explosives (requires NativeActions=1).", default_text: "G" },
+    ControlMeta { key: "QuickThrow", aliases: &["quick_throw"], label: "Quick Throw / Detonate", about: "Native PC quick-throw while aiming and detonate explosives (requires NativeActions=1).", default_text: "B" },
     ControlMeta { key: "SwitchShoulder", aliases: &["switch_shoulder"], label: "Switch Shoulder (Aiming)", about: "Native PC camera shoulder swap while aiming on foot without jumping (requires NativeActions=1).", default_text: "X" },
     ControlMeta { key: "Dive", aliases: &["dive"], label: "Swim Dive (Native)", about: "Native PC underwater dive key while swimming (requires NativeActions=1).", default_text: "Ctrl" },
     ControlMeta { key: "VehicleAim", aliases: &["vehicle_aim"], label: "Vehicle Drive-By Aim", about: "Native PC car/boat drive-by aim without braking or opening Weapon Wheel (requires NativeActions=1).", default_text: "Mouse2" },
@@ -374,13 +388,26 @@ VehicleAutoCenter = auto
 NativeActions = 1
 WheelWeaponSwitch = 1
 Headlights = H
-QuickThrow = G
+QuickThrow = B
 SwitchShoulder = X
 Dive = Ctrl
 VehicleAim = Mouse2
 Handbrake = Space
 AircraftYawLeft = Q
 AircraftYawRight = E
+Walk = G
+Horn = E
+Radio = Q
+FlightThrottleUp = W
+FlightThrottleDown = S
+FlightYawLeft = A
+FlightYawRight = D
+FlightPitchDown = Num8
+FlightPitchUp = Num5
+FlightRollLeft = Num4
+FlightRollRight = Num6
+FlightFire = Space
+FlightGear = G
 Focus = CapsLock, Mouse4
 RightStickMouse = Alt
 MoveUp = W
@@ -438,6 +465,134 @@ fn is_unbound(input: &str) -> bool {
     matches!(input.trim().to_ascii_lowercase().as_str(), "" | "none" | "unbound" | "off")
 }
 
+/// The left stick's length while a walk key ([`SeatKey::Walk`]) is held on foot: a slow walk.
+const WALK_SCALE: f32 = 0.4;
+
+const SEAT_KEY_COUNT: usize = 15;
+
+/// Keys that act by seat, several each in `bindings.ini` (`none` unbinds), kept in
+/// [`Bindings::seat`]: walking on foot, the horn and radio at the wheel, and flying from the
+/// pilot's seat. Each needs `KeyboardDriving = 1` to know the seat, except walking.
+///
+/// Older VODKA versions ignore the lines they do not know but read `AircraftYawLeft` /
+/// `AircraftYawRight` as one key each, and switch mouse and keyboard off on a list there:
+/// so the defaults keep one key on those lines, and the flight keys' yaw has lines of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SeatKey {
+    /// On foot: held, the left stick is shortened to [`WALK_SCALE`].
+    Walk,
+    /// At the wheel (cars and boats): the horn (LS) instead of the key's on-foot action.
+    Horn,
+    /// At the wheel: D-pad Left (radio / vehicle menu) instead of the key's on-foot action.
+    Radio,
+    /// The pilot's seat: yaw left (X) / right (B).
+    AircraftYawLeft,
+    AircraftYawRight,
+    /// The pilot's seat, flown as on PC (`FLIGHT`): RT / LT throttle (helicopters climb /
+    /// descend), yaw (X / B, as the `AircraftYaw` keys), the left stick's pitch and roll,
+    /// RB fire, LS the landing gear. With none bound, aircraft fly through the on-foot keys
+    /// as before.
+    FlightThrottleUp,
+    FlightThrottleDown,
+    FlightYawLeft,
+    FlightYawRight,
+    FlightPitchDown,
+    FlightPitchUp,
+    FlightRollLeft,
+    FlightRollRight,
+    FlightFire,
+    FlightGear,
+}
+
+impl SeatKey {
+    const ALL: [Self; SEAT_KEY_COUNT] = [
+        Self::Walk,
+        Self::Horn,
+        Self::Radio,
+        Self::AircraftYawLeft,
+        Self::AircraftYawRight,
+        Self::FlightThrottleUp,
+        Self::FlightThrottleDown,
+        Self::FlightYawLeft,
+        Self::FlightYawRight,
+        Self::FlightPitchDown,
+        Self::FlightPitchUp,
+        Self::FlightRollLeft,
+        Self::FlightRollRight,
+        Self::FlightFire,
+        Self::FlightGear,
+    ];
+    /// The flight keys: any of them bound, the pilot's seat flies by them.
+    const FLIGHT: [Self; 10] = [
+        Self::FlightThrottleUp,
+        Self::FlightThrottleDown,
+        Self::FlightYawLeft,
+        Self::FlightYawRight,
+        Self::FlightPitchDown,
+        Self::FlightPitchUp,
+        Self::FlightRollLeft,
+        Self::FlightRollRight,
+        Self::FlightFire,
+        Self::FlightGear,
+    ];
+
+    /// The key's name in `bindings.ini` (as `CONTROLS` names it).
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Walk => "Walk",
+            Self::Horn => "Horn",
+            Self::Radio => "Radio",
+            Self::AircraftYawLeft => "AircraftYawLeft",
+            Self::AircraftYawRight => "AircraftYawRight",
+            Self::FlightThrottleUp => "FlightThrottleUp",
+            Self::FlightThrottleDown => "FlightThrottleDown",
+            Self::FlightYawLeft => "FlightYawLeft",
+            Self::FlightYawRight => "FlightYawRight",
+            Self::FlightPitchDown => "FlightPitchDown",
+            Self::FlightPitchUp => "FlightPitchUp",
+            Self::FlightRollLeft => "FlightRollLeft",
+            Self::FlightRollRight => "FlightRollRight",
+            Self::FlightFire => "FlightFire",
+            Self::FlightGear => "FlightGear",
+        }
+    }
+
+    /// Older names of the key that `bindings.ini` may still use.
+    const fn aliases(self) -> &'static [&'static str] {
+        match self {
+            Self::AircraftYawLeft => &["aircraft_yaw_left", "YawLeft"],
+            Self::AircraftYawRight => &["aircraft_yaw_right", "YawRight"],
+            _ => &[],
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| {
+            k.name().eq_ignore_ascii_case(name) || k.aliases().iter().any(|a| a.eq_ignore_ascii_case(name))
+        })
+    }
+
+    /// The keys when `bindings.ini` has no line for it, as `DEFAULT_BINDINGS_INI` binds them.
+    fn defaults(self) -> Vec<u8> {
+        match self {
+            Self::Walk | Self::FlightGear => vec![b'G'],
+            Self::Horn => vec![b'E'],
+            Self::Radio => vec![b'Q'],
+            Self::AircraftYawLeft => vec![b'Q'],
+            Self::AircraftYawRight => vec![b'E'],
+            Self::FlightThrottleUp => vec![b'W'],
+            Self::FlightThrottleDown => vec![b'S'],
+            Self::FlightYawLeft => vec![b'A'],
+            Self::FlightYawRight => vec![b'D'],
+            Self::FlightPitchDown => vec![0x68],  // Num8
+            Self::FlightPitchUp => vec![0x65],    // Num5
+            Self::FlightRollLeft => vec![0x64],   // Num4
+            Self::FlightRollRight => vec![0x66],  // Num6
+            Self::FlightFire => vec![0x20],       // Space
+        }
+    }
+}
+
 struct Bindings {
     enabled: bool,
     buttons: Vec<(u8, u32)>,
@@ -455,12 +610,28 @@ struct Bindings {
     /// Land-vehicle handbrake key (`Seat::Driver` -> `A`; default Space; yields to `X`
     /// on boats for boat-to-boat jump and in Cinematic Camera for Auto Drive).
     handbrake: u8,
-    /// Aircraft yaw left / right keys (`Seat::AircraftPilot` -> `X` / `B`; default Q / E).
-    aircraft_yaw_left: u8,
-    aircraft_yaw_right: u8,
     /// Modifier held under `NativeAim = 1` to steer the analog Right Stick with the mouse
     /// (carjacking / lockpicking / fishing; default Alt).
     right_stick_mouse: u8,
+    /// The keys of each [`SeatKey`], in its order (walk, horn, radio, aircraft yaw, flight).
+    seat: [Vec<u8>; SEAT_KEY_COUNT],
+}
+
+impl Bindings {
+    /// The keys bound to `k`.
+    fn seat_keys(&self, k: SeatKey) -> &[u8] {
+        &self.seat[k as usize]
+    }
+
+    /// Whether `vk` is one of the flight keys ([`SeatKey::FLIGHT`]).
+    fn is_flight_key(&self, vk: u8) -> bool {
+        vk != 0 && SeatKey::FLIGHT.iter().any(|&k| self.seat_keys(k).contains(&vk))
+    }
+
+    /// Whether any flight key is bound.
+    fn flight_keys_bound(&self) -> bool {
+        SeatKey::FLIGHT.iter().any(|&k| !self.seat_keys(k).is_empty())
+    }
 }
 
 fn key(name: &str) -> Option<u8> {
@@ -649,9 +820,8 @@ fn parse(file: &str) -> Result<Bindings, String> {
         prompts: PromptMode::default(),
         focus: vec![0x14],
         handbrake: 0x20,
-        aircraft_yaw_left: b'Q',
-        aircraft_yaw_right: b'E',
         right_stick_mouse: 0x12,
+        seat: SeatKey::ALL.map(SeatKey::defaults),
     };
     let mut focus_explicit = false;
     for (i, line) in file.trim_start_matches('\u{FEFF}').lines().enumerate() {
@@ -748,18 +918,12 @@ fn parse(file: &str) -> Result<Bindings, String> {
             b.handbrake = if is_unbound(input) { 0 } else { key(input).ok_or_else(err)? };
             continue;
         }
-        if out.eq_ignore_ascii_case("AircraftYawLeft")
-            || out.eq_ignore_ascii_case("aircraft_yaw_left")
-            || out.eq_ignore_ascii_case("YawLeft")
-        {
-            b.aircraft_yaw_left = if is_unbound(input) { 0 } else { key(input).ok_or_else(err)? };
-            continue;
-        }
-        if out.eq_ignore_ascii_case("AircraftYawRight")
-            || out.eq_ignore_ascii_case("aircraft_yaw_right")
-            || out.eq_ignore_ascii_case("YawRight")
-        {
-            b.aircraft_yaw_right = if is_unbound(input) { 0 } else { key(input).ok_or_else(err)? };
+        if let Some(seat_key) = SeatKey::named(out) {
+            b.seat[seat_key as usize] = if is_unbound(input) {
+                Vec::new()
+            } else {
+                input.split(',').map(|name| key(name).ok_or_else(err)).collect::<Result<Vec<_>, _>>()?
+            };
             continue;
         }
         if out.eq_ignore_ascii_case("RightStickMouse") || out.eq_ignore_ascii_case("right_stick_mouse") {
@@ -1139,11 +1303,8 @@ pub(crate) fn format_binding(control_key: &str) -> String {
     if control_key.eq_ignore_ascii_case("Handbrake") {
         return fmt_one(b.handbrake);
     }
-    if control_key.eq_ignore_ascii_case("AircraftYawLeft") {
-        return fmt_one(b.aircraft_yaw_left);
-    }
-    if control_key.eq_ignore_ascii_case("AircraftYawRight") {
-        return fmt_one(b.aircraft_yaw_right);
+    if let Some(seat_key) = SeatKey::named(control_key) {
+        return fmt_list(b.seat_keys(seat_key));
     }
     if control_key.eq_ignore_ascii_case("Headlights") {
         return fmt_one(b.native_actions.headlights);
@@ -1346,20 +1507,39 @@ fn eval_pad(
     let handbrake_active =
         in_world && seat == Seat::Driver && !cinematic && !quick_nav_held && b.handbrake != 0;
     let piloting = in_world && seat == Seat::AircraftPilot && !quick_nav_held;
-    let yaw_left_vk = if piloting { b.aircraft_yaw_left } else { 0 };
-    let yaw_right_vk = if piloting { b.aircraft_yaw_right } else { 0 };
-    let yaw_stole_rb = piloting
-        && b.buttons.iter().any(|&(vk, bit)| {
-            bit == RIGHT_SHOULDER && vk != 0 && (vk == yaw_left_vk || vk == yaw_right_vk)
-        });
+    let any_held = |vks: &[u8]| vks.iter().copied().any(|vk| vk != 0 && held(vk));
+    let yaw_key = |vk: u8| {
+        vk != 0
+            && (b.seat_keys(SeatKey::AircraftYawLeft).contains(&vk)
+                || b.seat_keys(SeatKey::AircraftYawRight).contains(&vk))
+    };
+    // With a flight key bound the pilot's seat flies by the flight keys, as on PC.
+    let flying = piloting && b.flight_keys_bound();
+    // In the pilot's seat the yaw keys (and while flying the flight keys) fly only: their
+    // on-foot buttons, triggers and stick directions rest.
+    let flight_key = |vk: u8| piloting && (yaw_key(vk) || (flying && b.is_flight_key(vk)));
+    // At the wheel the horn and radio keys sound the horn (LS) and open the radio / vehicle
+    // menu (D-pad Left) instead of their on-foot action. Like the handbrake they yield to
+    // Quick Navigation (`MARKERS [Tab][Q]`), and to the weapon wheel.
+    let wheel_keys = driving && !quick_nav_held && !radial_wheel;
+    let wheel_key = |vk: u8| {
+        wheel_keys
+            && vk != 0
+            && (b.seat_keys(SeatKey::Horn).contains(&vk) || b.seat_keys(SeatKey::Radio).contains(&vk))
+    };
+    let yaw_stole_rb = piloting && b.buttons.iter().any(|&(vk, bit)| bit == RIGHT_SHOULDER && yaw_key(vk));
     let space_is_only_x = b.buttons.iter().any(|&(vk, bit)| vk == 0x20 && bit == X)
         && !b.buttons.iter().any(|&(vk, bit)| vk == 0x20 && bit != X);
-    let shoot_fallback_vk =
-        if yaw_stole_rb && space_is_only_x && yaw_left_vk != 0x20 && yaw_right_vk != 0x20 {
-            0x20
-        } else {
-            0
-        };
+    // Space fires (RB) when a yaw key took RB's key, unless a flight key fires.
+    let shoot_fallback_vk = if yaw_stole_rb
+        && b.seat_keys(SeatKey::FlightFire).is_empty()
+        && space_is_only_x
+        && !flight_key(0x20)
+    {
+        0x20
+    } else {
+        0
+    };
     let lean_key = |vk: u8| matches!(vk, 0x10 | 0x11 | 0xA0..=0xA3);
     // While aiming on foot with `NativeActions = 1`, suppress the `SwitchShoulder` key
     // (default `X`) from pressing Xbox pad buttons (e.g. `X = Space, X`) so it only fires
@@ -1383,8 +1563,8 @@ fn eval_pad(
         .filter(|&&(vk, _)| {
             !(driving && lean_key(vk))
                 && !(handbrake_active && vk == b.handbrake)
-                && !(yaw_left_vk != 0 && vk == yaw_left_vk)
-                && !(yaw_right_vk != 0 && vk == yaw_right_vk)
+                && !flight_key(vk)
+                && !wheel_key(vk)
                 && !(shoot_fallback_vk != 0 && vk == shoot_fallback_vk)
                 && !(suppress_shoulder_vk != 0 && vk == suppress_shoulder_vk)
                 && held(vk)
@@ -1395,25 +1575,44 @@ fn eval_pad(
     if handbrake_active && held(b.handbrake) {
         buttons |= A;
     }
-    if yaw_left_vk != 0 && held(yaw_left_vk) {
+    if piloting
+        && (any_held(b.seat_keys(SeatKey::AircraftYawLeft))
+            || (flying && any_held(b.seat_keys(SeatKey::FlightYawLeft))))
+    {
         buttons |= X;
     }
-    if yaw_right_vk != 0 && held(yaw_right_vk) {
+    if piloting
+        && (any_held(b.seat_keys(SeatKey::AircraftYawRight))
+            || (flying && any_held(b.seat_keys(SeatKey::FlightYawRight))))
+    {
         buttons |= B;
     }
     if shoot_fallback_vk != 0 && held(shoot_fallback_vk) {
         buttons |= RIGHT_SHOULDER;
     }
-    if in_world && b.focus.iter().copied().any(&held) {
+    if flying && any_held(b.seat_keys(SeatKey::FlightFire)) {
+        buttons |= RIGHT_SHOULDER;
+    }
+    if flying && any_held(b.seat_keys(SeatKey::FlightGear)) {
+        buttons |= LEFT_STICK;
+    }
+    if wheel_keys && any_held(b.seat_keys(SeatKey::Horn)) {
+        buttons |= LEFT_STICK;
+    }
+    if wheel_keys && any_held(b.seat_keys(SeatKey::Radio)) {
+        buttons |= LEFT;
+    }
+    if in_world && b.focus.iter().copied().any(|vk| !flight_key(vk) && !wheel_key(vk) && held(vk)) {
         buttons |= LEFT_STICK | RIGHT_STICK;
     }
 
     let axis_any = |vks: &[u8], skip_vk: &[u8]| -> f32 {
-        u8::from(vks.iter().copied().any(|vk| !skip_vk.contains(&vk) && held(vk))) as f32
+        u8::from(vks.iter().copied().any(|vk| {
+            !skip_vk.contains(&vk) && !flight_key(vk) && !wheel_key(vk) && held(vk)
+        })) as f32
     };
-    let yaw_skip = [yaw_left_vk, yaw_right_vk];
-    let lt_base = axis_any(&b.axes[0], if piloting { &yaw_skip } else { &[] });
-    let rt_base = axis_any(&b.axes[1], if piloting { &yaw_skip } else { &[] });
+    let lt_base = axis_any(&b.axes[0], &[]);
+    let rt_base = axis_any(&b.axes[1], &[]);
     let move_left = axis_any(&b.axes[2], &[]);
     let move_right = axis_any(&b.axes[3], &[]);
     let move_down = axis_any(&b.axes[4], &[]);
@@ -1425,6 +1624,7 @@ fn eval_pad(
 
     let mut left_trigger = lt_base.max(ui_pad.left_trigger);
     let mut right_trigger = rt_base.max(ui_pad.right_trigger);
+    let mut left_x = move_right - move_left;
     let mut left_y = move_up - move_down;
 
     if driving {
@@ -1456,7 +1656,21 @@ fn eval_pad(
         };
     }
 
-    let (left_x, left_y) = normalize_unit_circle(move_right - move_left, left_y);
+    if flying {
+        // Pitch forward is the stick forward (nose down), as W pushes it on foot.
+        let on = |k: SeatKey| u8::from(any_held(b.seat_keys(k))) as f32;
+        right_trigger = right_trigger.max(on(SeatKey::FlightThrottleUp));
+        left_trigger = left_trigger.max(on(SeatKey::FlightThrottleDown));
+        left_x = (left_x + on(SeatKey::FlightRollRight) - on(SeatKey::FlightRollLeft)).clamp(-1.0, 1.0);
+        left_y = (left_y + on(SeatKey::FlightPitchDown) - on(SeatKey::FlightPitchUp)).clamp(-1.0, 1.0);
+    }
+
+    let (mut left_x, mut left_y) = normalize_unit_circle(left_x, left_y);
+    // On foot a walk key shortens the left stick, its direction kept: the player walks.
+    if in_world && seat == Seat::None && any_held(b.seat_keys(SeatKey::Walk)) {
+        left_x *= WALK_SCALE;
+        left_y *= WALK_SCALE;
+    }
     let (look_x, look_y) = normalize_unit_circle(look_right - look_left, look_up - look_down);
     PadState {
         buttons,
@@ -1548,11 +1762,19 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<PadState> {
     let rs_mouse = native_eligible && rs_mouse_held;
     crate::mouselook::set_right_stick_override(rs_mouse);
     let true_cinematic = crate::vehicle::is_true_cinematic_camera_active();
-    let native_minigame =
-        ui == UiMode::None && !unlocked && !radial_wheel && crate::native_actions::minigame_right_stick_active();
+    // The vehicle / radio menu reads the right stick too (#454). A mouse-held stick would
+    // scroll its station list on its own, so that menu is neither a minigame nor a locked
+    // camera: the mouse stays the look's, and the driving keys stay on.
+    let radio_menu = ui == UiMode::None && crate::native_actions::menu_right_stick_active();
+    let native_minigame = ui == UiMode::None
+        && !unlocked
+        && !radial_wheel
+        && !radio_menu
+        && crate::native_actions::minigame_right_stick_active();
     let camera_locked = native_minigame
         || (native_eligible
             && !radial_wheel
+            && !radio_menu
             && !true_cinematic
             && crate::mouselook::camera_locked_for_minigame());
     let pos_mode: u8 = if radial_wheel && (native_eligible || (!crate::mouselook::installed() && !unlocked && ui == UiMode::None)) {
@@ -1902,9 +2124,139 @@ mod tests {
         assert_eq!(b.vehicle.auto_center, AutoCenterMode::Off);
         assert_eq!(b.focus, vec![0x14, 5]);
         assert_eq!(b.handbrake, 0);
-        assert_eq!(b.aircraft_yaw_left, 5);
-        assert_eq!(b.aircraft_yaw_right, 6);
+        assert_eq!(b.seat_keys(SeatKey::AircraftYawLeft), [5]);
+        assert_eq!(b.seat_keys(SeatKey::AircraftYawRight), [6]);
         assert_eq!(b.right_stick_mouse, 0xA4);
+    }
+
+    #[test]
+    fn seat_keys_parse_as_lists_with_defaults_aliases_and_none() {
+        let b = parse("Walk = G, Mouse4\nHorn = none\nYawLeft = Z\nFlightPitchDown = Num8, Up\n")
+            .expect("seat keys parse");
+        assert_eq!(b.seat_keys(SeatKey::Walk), [b'G', 5]);
+        assert!(b.seat_keys(SeatKey::Horn).is_empty());
+        assert_eq!(b.seat_keys(SeatKey::AircraftYawLeft), [b'Z']);
+        assert_eq!(b.seat_keys(SeatKey::FlightPitchDown), [0x68, 38]);
+        // Not in the file: the defaults, as DEFAULT_BINDINGS_INI binds them.
+        assert_eq!(b.seat_keys(SeatKey::Radio), [b'Q']);
+        assert_eq!(b.seat_keys(SeatKey::AircraftYawRight), [b'E']);
+        assert_eq!(b.seat_keys(SeatKey::FlightYawRight), [b'D']);
+        assert_eq!(b.seat_keys(SeatKey::FlightFire), [0x20]);
+        assert!(parse("Walk = G, NotAKey\n").is_err());
+        // A list on the AircraftYaw lines reads here, though older versions refuse it.
+        assert_eq!(parse("AircraftYawLeft = A, Q\n").expect("list").seat_keys(SeatKey::AircraftYawLeft), [b'A', b'Q']);
+
+        // Older VODKA versions read the lines they know as one key each and switch mouse and
+        // keyboard off on a list there: the defaults keep every line they know as it was.
+        for line in DEFAULT_BINDINGS_INI.lines() {
+            if let Some((name, value)) = line.split_once(" = ")
+                && ["AircraftYawLeft", "AircraftYawRight", "Handbrake", "QuickThrow"].contains(&name)
+            {
+                assert!(!value.contains(','), "{line}");
+            }
+        }
+
+        let defaults = parse(DEFAULT_BINDINGS_INI).expect("defaults parse");
+        for k in SeatKey::ALL {
+            assert_eq!(defaults.seat_keys(k), k.defaults(), "{} differs from DEFAULT_BINDINGS_INI", k.name());
+            assert!(CONTROLS.iter().any(|m| m.key == k.name()), "{} has no F10 control", k.name());
+            assert_eq!(SeatKey::named(&k.name().to_ascii_lowercase()), Some(k));
+        }
+        assert_eq!(defaults.native_actions.quick_throw, b'B', "G walks, so quick throw is B");
+    }
+
+    #[test]
+    fn walk_horn_and_radio_act_by_seat() {
+        let b = parse(DEFAULT_BINDINGS_INI).expect("default bindings parse");
+        let pad = |keys: &[u8], seat: Seat, radial: bool| {
+            let states: Vec<KeyState> = keys.iter().map(|&vk| ks(vk)).collect();
+            eval_pad(&b, |vk| keys.contains(&vk), &states, seat, false, radial, UiMode::None, PadState::default(), 0, [0.0; 2])
+        };
+
+        // On foot G walks: the left stick is shortened, its direction kept, and no button.
+        let walk = pad(b"WG", Seat::None, false);
+        assert!((walk.left_y - WALK_SCALE).abs() < 1e-6 && walk.left_x == 0.0);
+        assert_eq!(walk.buttons, 0);
+        let walk_diag = pad(b"WDG", Seat::None, false);
+        assert!((walk_diag.left_x.hypot(walk_diag.left_y) - WALK_SCALE).abs() < 1e-5);
+        assert_eq!(pad(b"W", Seat::None, false).left_y, 1.0);
+
+        // On foot E and Q keep their actions (interact, cover).
+        assert_eq!(pad(b"E", Seat::None, false).buttons, RIGHT);
+        assert_eq!(pad(b"Q", Seat::None, false).buttons, RIGHT_SHOULDER);
+        assert_eq!(pad(b"E", Seat::Passenger, false).buttons, RIGHT);
+
+        // At the wheel E is the horn (LS) and Q the radio / vehicle menu (D-pad Left) only.
+        assert_eq!(pad(b"E", Seat::Driver, false).buttons, LEFT_STICK);
+        assert_eq!(pad(b"Q", Seat::Driver, false).buttons, LEFT);
+        assert_eq!(pad(b"E", Seat::BoatDriver, false).buttons, LEFT_STICK);
+        // G does not walk in a vehicle (the stick steers).
+        let car_g = pad(b"AG", Seat::Driver, false);
+        assert_eq!((car_g.left_x, car_g.buttons), (-1.0, 0));
+        // Quick Navigation (D-pad Down held) gives Q back to RB (`MARKERS [Tab][Q]`),
+        // the weapon wheel gives E and Q back too.
+        assert_eq!(pad(&[40, b'Q'], Seat::Driver, false).buttons, DOWN | RIGHT_SHOULDER);
+        assert_eq!(pad(b"E", Seat::Driver, true).buttons, RIGHT);
+        // Horn while accelerating: W stays the gas.
+        let honk = pad(b"WE", Seat::Driver, false);
+        assert_eq!((honk.right_trigger, honk.buttons), (1.0, LEFT_STICK));
+        // In a menu nothing is by seat.
+        let menu = eval_pad(&b, |vk| vk == b'G' || vk == b'W', &[ks(b'G'), ks(b'W')], Seat::None, false, false, UiMode::Menu, PadState::default(), 0, [0.0; 2]);
+        assert_eq!(menu.left_y, 1.0);
+    }
+
+    #[test]
+    fn flight_keys_fly_the_pilot_seat_as_on_pc() {
+        let b = parse(DEFAULT_BINDINGS_INI).expect("default bindings parse");
+        let pad = |keys: &[u8]| {
+            let states: Vec<KeyState> = keys.iter().map(|&vk| ks(vk)).collect();
+            eval_pad(&b, |vk| keys.contains(&vk), &states, Seat::AircraftPilot, false, false, UiMode::None, PadState::default(), 0, [0.0; 2])
+        };
+        // W / S throttle (RT / LT), not pitch.
+        let w = pad(b"W");
+        assert_eq!((w.right_trigger, w.left_trigger, w.left_y, w.buttons), (1.0, 0.0, 0.0, 0));
+        let s = pad(b"S");
+        assert_eq!((s.left_trigger, s.left_y), (1.0, 0.0));
+        // A / Q yaw left (X), D / E yaw right (B), not roll and not D-pad Right.
+        for (keys, bit) in [(&b"A"[..], X), (&b"Q"[..], X), (&b"D"[..], B), (&b"E"[..], B)] {
+            let p = pad(keys);
+            assert_eq!((p.buttons, p.left_x), (bit, 0.0), "{keys:?}");
+        }
+        // Num8 / Num5 pitch (nose down = stick forward), Num4 / Num6 roll.
+        assert_eq!(pad(&[0x68]).left_y, 1.0);
+        assert_eq!(pad(&[0x65]).left_y, -1.0);
+        assert_eq!(pad(&[0x64]).left_x, -1.0);
+        assert_eq!(pad(&[0x66]).left_x, 1.0);
+        // Space fires (RB) without jumping (X); G is the landing gear (LS), not walking.
+        assert_eq!(pad(&[0x20]).buttons, RIGHT_SHOULDER);
+        let gear = pad(&[b'G', 0x68]);
+        assert_eq!((gear.buttons, gear.left_y), (LEFT_STICK, 1.0));
+        // LMB / RMB stay RT / LT; climbing while rolling and yawing.
+        let lmb = pad(&[1]);
+        assert_eq!(lmb.right_trigger, 1.0);
+        let combo = pad(&[b'W', 0x64, b'Q']);
+        assert_eq!((combo.right_trigger, combo.left_x, combo.buttons), (1.0, -1.0, X));
+        // Quick Navigation (D-pad Down held) yields as before: Space X, Q RB.
+        assert_eq!(pad(&[40, 0x20, b'Q']).buttons, DOWN | X | RIGHT_SHOULDER);
+
+        // No flight key bound: aircraft fly through the on-foot keys, as before.
+        let mut text = DEFAULT_BINDINGS_INI.to_owned();
+        for k in SeatKey::FLIGHT {
+            text.push_str(&format!("{} = none\n", k.name()));
+        }
+        text.push_str("AircraftYawLeft = Q\nAircraftYawRight = E\n");
+        let plain = parse(&text).expect("no flight keys parse");
+        assert!(!plain.flight_keys_bound());
+        let plain_pad = |keys: &[u8]| {
+            let states: Vec<KeyState> = keys.iter().map(|&vk| ks(vk)).collect();
+            eval_pad(&plain, |vk| keys.contains(&vk), &states, Seat::AircraftPilot, false, false, UiMode::None, PadState::default(), 0, [0.0; 2])
+        };
+        let pw = plain_pad(b"W");
+        assert_eq!((pw.left_y, pw.right_trigger), (1.0, 0.0));
+        assert_eq!(plain_pad(b"A").left_x, -1.0);
+        assert_eq!(plain_pad(b"Q").buttons, X);
+        assert_eq!(plain_pad(&[0x20]).buttons, RIGHT_SHOULDER, "Space still fires when Q yaw takes RB");
+        assert_eq!(plain_pad(b"G").buttons, 0);
     }
 
     #[test]
@@ -2048,8 +2400,10 @@ mod tests {
         assert_eq!(parsed.sprint_mode, SprintMode::TapA);
         assert!(parsed.sprint.is_empty());
         assert_eq!(parsed.focus, vec![0x14, 5]);
-        assert_eq!(parsed.aircraft_yaw_left, b'Q');
-        assert_eq!(parsed.aircraft_yaw_right, b'E');
+        assert_eq!(parsed.seat_keys(SeatKey::AircraftYawLeft), [b'Q']);
+        assert_eq!(parsed.seat_keys(SeatKey::AircraftYawRight), [b'E']);
+        assert_eq!(parsed.seat_keys(SeatKey::FlightYawLeft), [b'A']);
+        assert_eq!(parsed.seat_keys(SeatKey::FlightYawRight), [b'D']);
 
         let updated = upsert_ini_key("# keep comment\nYawLeft = Q\nInvertY = 0\n", "AircraftYawLeft", &["YawLeft"], "Z");
         assert!(updated.contains("# keep comment"));
@@ -2189,7 +2543,7 @@ mod tests {
         assert!(b.native_actions.enabled);
         assert!(b.native_actions.wheel_weapon_switch);
         assert_eq!(b.native_actions.headlights, b'H');
-        assert_eq!(b.native_actions.quick_throw, b'G');
+        assert_eq!(b.native_actions.quick_throw, b'B');
         assert_eq!(b.native_actions.switch_shoulder, b'X');
         assert_eq!(b.native_actions.dive, 0x11);
         assert_eq!(b.native_actions.vehicle_aim, 2);

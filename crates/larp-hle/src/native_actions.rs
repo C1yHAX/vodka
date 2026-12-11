@@ -192,6 +192,12 @@ const MINIGAME_RIGHT_STICK_HASHES: &[u32] = &[
     joaat("INPUT_MINIGAME_STICK_UD"),
 ];
 
+/// Menus that read the right stick, not minigames: while one is open the mouse must not hold
+/// the stick pushed, or the menu scrolls on its own. `0x69cf4b1f` is the vehicle / radio menu
+/// (Vehicle / Radio / On Demand) that D-pad Left opens at the wheel (#454); its `INPUT_*` name
+/// is not known.
+const MENU_RIGHT_STICK_HASHES: &[u32] = &[0x69cf_4b1f];
+
 /// Normal world camera-look right-stick actions. When NONE of these are enabled
 /// (`mapping + 0x41 == 1` AND `[control + 0x158] & 2 != 0`) while another right-stick
 /// control IS enabled, the game has suppressed camera look (e.g. via `DISABLE_CONTROL_ACTION`
@@ -416,6 +422,7 @@ pub(crate) fn clear_wheel() {
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static KBM_SUBSCRIBED: AtomicBool = AtomicBool::new(false);
 static MINIGAME_RIGHT_STICK_ACTIVE: AtomicBool = AtomicBool::new(false);
+static MENU_RIGHT_STICK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static FRAME_COUNT: AtomicU64 = AtomicU64::new(0);
 static FORCE_RESCAN: AtomicBool = AtomicBool::new(false);
 static SLOT_USES_BUTTON: [AtomicBool; SLOT_COUNT] = [const { AtomicBool::new(false) }; SLOT_COUNT];
@@ -439,6 +446,8 @@ struct EngineState {
     controls_len: usize,
     minigame_ctls: Vec<u16>,
     camera_look_ctls: Vec<u16>,
+    /// Controls of [`MENU_RIGHT_STICK_HASHES`].
+    menu_ctls: Vec<u16>,
     jump_ctl: Option<u16>,
     /// Mapping address -> our patched `new_set` pointer, so each mapping is patched once
     /// and a recycled heap address with a fresh game set is safely detected and re-patched.
@@ -465,6 +474,12 @@ fn engine_state() -> std::sync::MutexGuard<'static, EngineState> {
 /// right-stick minigame mapping actively running (`+0x41 == 1`).
 pub(crate) fn minigame_right_stick_active() -> bool {
     MINIGAME_RIGHT_STICK_ACTIVE.load(Ordering::Acquire)
+}
+
+/// True while a menu that reads the right stick ([`MENU_RIGHT_STICK_HASHES`], the vehicle /
+/// radio menu) is open, and no known minigame control is active.
+pub(crate) fn menu_right_stick_active() -> bool {
+    MENU_RIGHT_STICK_ACTIVE.load(Ordering::Acquire)
 }
 
 /// Installs the surgical native-action and active-context hook when `mnk` is active
@@ -547,8 +562,11 @@ unsafe extern "C" fn input_update(_regs: *mut Regs) {
             lock(base + SYSTEM_LOCK);
             let mut st = engine_state();
             update_control_indices(base as u64, &mut st);
-            let (mg, matched_ctl) =
-                scan_minigame_active(base as u64, &st.minigame_ctls, &st.camera_look_ctls);
+            let (mg, matched_ctl, menu) =
+                scan_minigame_active(base as u64, &st.minigame_ctls, &st.camera_look_ctls, &st.menu_ctls);
+            if MENU_RIGHT_STICK_ACTIVE.swap(menu, Ordering::Release) != menu {
+                tracing::info!(open = menu, "native actions: right-stick menu (vehicle / radio) switched");
+            }
             if due_scan {
                 log_new_right_stick_controls(base as u64, &mut st.seen_right_stick_hashes);
             }
@@ -659,6 +677,7 @@ unsafe fn update_control_indices(base: u64, st: &mut EngineState) {
     st.controls_len = count;
     st.minigame_ctls.clear();
     st.camera_look_ctls.clear();
+    st.menu_ctls.clear();
     st.jump_ctl = None;
     for i in 0..count {
         let h = unsafe { control_hash(cptr, i) };
@@ -675,6 +694,11 @@ unsafe fn update_control_indices(base: u64, st: &mut EngineState) {
         {
             st.camera_look_ctls.push(idx);
         }
+        if MENU_RIGHT_STICK_HASHES.contains(&h)
+            && let Ok(idx) = u16::try_from(i)
+        {
+            st.menu_ctls.push(idx);
+        }
     }
 }
 
@@ -687,13 +711,17 @@ unsafe fn update_control_indices(base: u64, st: &mut EngineState) {
 ///
 /// Split into a pure slice/pointer helper [`scan_minigame_active_in_map`] so unit tests
 /// can validate the exact source-map and mapping offsets against a synthetic arena.
+///
+/// A menu control (`menu_ctls`, [`MENU_RIGHT_STICK_HASHES`]) is no minigame: the third
+/// value says whether one is active (false when a known minigame control is).
 unsafe fn scan_minigame_active(
     base: u64,
     minigame_ctls: &[u16],
     camera_look_ctls: &[u16],
-) -> (bool, Option<u16>) {
+    menu_ctls: &[u16],
+) -> (bool, Option<u16>, bool) {
     if minigame_ctls.is_empty() && camera_look_ctls.is_empty() {
-        return (false, None);
+        return (false, None, false);
     }
     let (controls_count, controls_ptr) = unsafe { controls_header(base) }.unwrap_or((0, 0));
     let hdr = (base as usize + SOURCES_CAP) as *const u8;
@@ -707,6 +735,7 @@ unsafe fn scan_minigame_active(
             controls_ptr,
             minigame_ctls,
             camera_look_ctls,
+            menu_ctls,
         )
     }
 }
@@ -718,12 +747,14 @@ unsafe fn scan_minigame_active_in_map(
     controls_ptr: u64,
     minigame_ctls: &[u16],
     camera_look_ctls: &[u16],
-) -> (bool, Option<u16>) {
+    menu_ctls: &[u16],
+) -> (bool, Option<u16>, bool) {
     if groups == 0 || groups >= 4096 || !ptr_ok(gptr) || (minigame_ctls.is_empty() && camera_look_ctls.is_empty()) {
-        return (false, None);
+        return (false, None, false);
     }
     let mut any_camera_look = false;
     let mut first_active_non_camera: Option<u16> = None;
+    let mut menu_open = false;
     for g in 0..groups {
         let blk = gptr + (g * 0x790) as u64;
         for j in 0..16u64 {
@@ -756,9 +787,11 @@ unsafe fn scan_minigame_active_in_map(
                         continue;
                     }
                     if minigame_ctls.contains(&ctl) {
-                        return (true, Some(ctl));
+                        return (true, Some(ctl), false);
                     }
-                    if camera_look_ctls.contains(&ctl) {
+                    if menu_ctls.contains(&ctl) {
+                        menu_open = true;
+                    } else if camera_look_ctls.contains(&ctl) {
                         any_camera_look = true;
                     } else if first_active_non_camera.is_none() {
                         first_active_non_camera = Some(ctl);
@@ -767,10 +800,15 @@ unsafe fn scan_minigame_active_in_map(
             }
         }
     }
-    if !camera_look_ctls.is_empty() && !any_camera_look && first_active_non_camera.is_some() {
-        return (true, first_active_non_camera);
+    // An open menu that reads the right stick takes the camera's controls away, and may
+    // enable more right-stick controls of its own: no unknown minigame then (#454). A known
+    // minigame control still counts (returned above). With the camera's controls on, the
+    // menu is not open, or does not hold the stick.
+    let menu_open = menu_open && !any_camera_look;
+    if !menu_open && !camera_look_ctls.is_empty() && !any_camera_look && first_active_non_camera.is_some() {
+        return (true, first_active_non_camera, false);
     }
-    (false, None)
+    (false, None, menu_open)
 }
 
 /// Logs each distinct active (`+0x41 == 1`) control hash bound to `RIGHT_X`/`RIGHT_Y`
@@ -1522,27 +1560,49 @@ mod tests {
         let camera_ctls = [0x0007u16];
 
         // Inactive mapping -> false.
-        assert!(!unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls) }.0);
+        assert!(!unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[]) }.0);
 
         // Activate known minigame mapping (+0x41 = 1) -> detected immediately.
         mapping.bytes[0x41] = 1;
         assert_eq!(
-            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls) },
-            (true, Some(lockpick_ctl))
+            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[]) },
+            (true, Some(lockpick_ctl), false)
         );
 
         // Normal camera look control active -> false (normal gameplay).
         let camera_ctl: u16 = 0x0007;
         mapping.bytes[0x18..0x1a].copy_from_slice(&camera_ctl.to_le_bytes());
-        assert!(!unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls) }.0);
+        assert!(!unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[]) }.0);
 
         // Unknown single-stick minigame active while camera look is inactive -> detected!
         let single_stick_ctl: u16 = 0x02bb;
         mapping.bytes[0x18..0x1a].copy_from_slice(&single_stick_ctl.to_le_bytes());
         assert_eq!(
-            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls) },
-            (true, Some(single_stick_ctl))
+            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[]) },
+            (true, Some(single_stick_ctl), false)
         );
+
+        // The vehicle / radio menu's control (#454) in the same place is a menu, not a
+        // minigame: the mouse must not hold the stick pushed while its station list shows.
+        let radio_menu_ctl: u16 = 0x02bc;
+        mapping.bytes[0x18..0x1a].copy_from_slice(&radio_menu_ctl.to_le_bytes());
+        assert_eq!(
+            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[radio_menu_ctl]) },
+            (false, None, true)
+        );
+        // Without the menu list it was taken for a single-stick minigame.
+        assert_eq!(
+            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[]) },
+            (true, Some(radio_menu_ctl), false)
+        );
+        // Menu closed (mapping inactive) -> neither.
+        mapping.bytes[0x41] = 0;
+        assert_eq!(
+            unsafe { scan_minigame_active_in_map(1, gptr, 0, 0, &minigame_ctls, &camera_ctls, &[radio_menu_ctl]) },
+            (false, None, false)
+        );
+        mapping.bytes[0x41] = 1;
+        mapping.bytes[0x18..0x1a].copy_from_slice(&single_stick_ctl.to_le_bytes());
 
         // Camera look mapping stays active (+0x41 == 1), but script disables it via
         // `DISABLE_CONTROL_ACTION` (clearing bit 1 of `[control + 0x158]`) while a
@@ -1577,7 +1637,7 @@ mod tests {
         // Both enabled -> normal camera look (not minigame).
         assert!(
             !unsafe {
-                scan_minigame_active_in_map(1, gptr, controls.len(), cptr, &minigame_ctls, &[cam_ctl])
+                scan_minigame_active_in_map(1, gptr, controls.len(), cptr, &minigame_ctls, &[cam_ctl], &[])
             }
             .0
         );
@@ -1585,9 +1645,34 @@ mod tests {
         controls[usize::from(cam_ctl)].bytes[CONTROL_FLAGS_OFFSET as usize] = 0;
         assert_eq!(
             unsafe {
-                scan_minigame_active_in_map(1, gptr, controls.len(), cptr, &minigame_ctls, &[cam_ctl])
+                scan_minigame_active_in_map(1, gptr, controls.len(), cptr, &minigame_ctls, &[cam_ctl], &[])
             },
-            (true, Some(script_rs_ctl))
+            (true, Some(script_rs_ctl), false)
         );
+
+        // The radio menu open (camera look off) with another right-stick control of its own:
+        // a menu, not an unknown minigame (#454).
+        let menu_ctl: u16 = 7;
+        controls[usize::from(menu_ctl)].bytes[CONTROL_FLAGS_OFFSET as usize] = CONTROL_ENABLED_BIT;
+        cam_map.bytes[0x18..0x1a].copy_from_slice(&menu_ctl.to_le_bytes());
+        let count = controls.len();
+        let scan = |minigame: &[u16], menu: &[u16]| unsafe {
+            scan_minigame_active_in_map(1, gptr, count, cptr, minigame, &[cam_ctl], menu)
+        };
+        assert_eq!(scan(&minigame_ctls, &[menu_ctl]), (false, None, true));
+        assert_eq!(scan(&minigame_ctls, &[]), (true, Some(menu_ctl), false), "before the fix");
+        // A known minigame control still wins over the menu.
+        assert_eq!(scan(&[script_rs_ctl], &[menu_ctl]), (true, Some(script_rs_ctl), false));
+        // Camera look on beside the menu control: not open, nothing changes.
+        controls[usize::from(cam_ctl)].bytes[CONTROL_FLAGS_OFFSET as usize] = CONTROL_ENABLED_BIT;
+        script_map.bytes[0x18..0x1a].copy_from_slice(&cam_ctl.to_le_bytes());
+        assert_eq!(scan(&minigame_ctls, &[menu_ctl]), (false, None, false));
+    }
+
+    #[test]
+    fn radio_menu_control_is_listed_as_a_menu_not_a_minigame() {
+        assert!(MENU_RIGHT_STICK_HASHES.contains(&0x69cf_4b1f));
+        assert!(!MINIGAME_RIGHT_STICK_HASHES.contains(&0x69cf_4b1f));
+        assert!(!CAMERA_LOOK_RIGHT_STICK_HASHES.contains(&0x69cf_4b1f));
     }
 }

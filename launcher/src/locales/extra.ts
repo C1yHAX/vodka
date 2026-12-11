@@ -281,6 +281,52 @@ export const extraLocales: Partial<Record<Language, Record<string, string>>> = {
     'Join Fluxer': 'Fluxer beitreten',
     'VODKA community': 'VODKA-Community',
     'Support VODKA': 'VODKA unterstützen',
+    'Quick Throw / Detonate': 'Schnell werfen / Zünden',
+    'Throws equipped throwable while aiming and detonates explosives (B by default).':
+      'Wirft beim Zielen das ausgerüstete Wurfobjekt und zündet Sprengsätze (Standard: B).',
+    'Aircraft Yaw Left': 'Flugzeug: Seitenruder links',
+    'Aircraft Yaw Right': 'Flugzeug: Seitenruder rechts',
+    'Rudder yaw left while flying planes, helicopters, or blimps (Q by default).':
+      'Dreht Flugzeuge, Hubschrauber und Luftschiffe nach links (Standard: Q).',
+    'Rudder yaw right while flying planes, helicopters, or blimps (E by default).':
+      'Dreht Flugzeuge, Hubschrauber und Luftschiffe nach rechts (Standard: E).',
+    'Aircraft Yaw Left (Flight Key)': 'Flugzeug: Seitenruder links (Flugtaste)',
+    'Pilot seat: yaw left, in addition to Aircraft Yaw Left. A by default.':
+      'Pilotensitz: nach links drehen, zusätzlich zu „Seitenruder links“. Standard: A.',
+    'Aircraft Yaw Right (Flight Key)': 'Flugzeug: Seitenruder rechts (Flugtaste)',
+    'Pilot seat: yaw right, in addition to Aircraft Yaw Right. D by default.':
+      'Pilotensitz: nach rechts drehen, zusätzlich zu „Seitenruder rechts“. Standard: D.',
+    'Walk, Horn, Radio & Flight Keys': 'Gehen, Hupe, Radio & Flugtasten',
+    'Walk (hold)': 'Gehen (halten)',
+    'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.':
+      'Zu Fuß halten, um langsam zu gehen (der linke Stick wird auf 40 % gekürzt). Standard: G.',
+    Horn: 'Hupe',
+    'Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.':
+      'Am Steuer halten zum Hupen; außerhalb eines Fahrzeugs behält die Taste ihre normale Funktion. Standard: E.',
+    'Radio / Vehicle Menu': 'Radio / Fahrzeugmenü',
+    'At the wheel: opens the radio / vehicle menu (D-Pad Left); outside a vehicle the key keeps its usual action. Q by default.':
+      'Am Steuer: öffnet das Radio- bzw. Fahrzeugmenü (Steuerkreuz links); außerhalb eines Fahrzeugs behält die Taste ihre normale Funktion. Standard: Q.',
+    'Aircraft Throttle Up / Climb': 'Flugzeug: Gas geben / Steigen',
+    'Pilot seat: more throttle, helicopters climb. While any flight key is bound, flight keys fly instead of their on-foot action. W by default.':
+      'Pilotensitz: mehr Schub, Hubschrauber steigen. Solange eine Flugtaste belegt ist, steuern die Flugtasten im Pilotensitz statt ihrer Funktion zu Fuß. Standard: W.',
+    'Aircraft Throttle Down / Descend': 'Flugzeug: Gas wegnehmen / Sinken',
+    'Pilot seat: less throttle or brake, helicopters descend. S by default.':
+      'Pilotensitz: weniger Schub bzw. bremsen, Hubschrauber sinken. Standard: S.',
+    'Aircraft Nose Down': 'Flugzeug: Nase runter',
+    'Pilot seat: pitch forward. Num8 by default.': 'Pilotensitz: nach vorn neigen. Standard: Num8.',
+    'Aircraft Nose Up': 'Flugzeug: Nase hoch',
+    'Pilot seat: pitch back (take off, climb). Num5 by default.':
+      'Pilotensitz: nach hinten ziehen (abheben, steigen). Standard: Num5.',
+    'Aircraft Roll Left': 'Flugzeug: nach links rollen',
+    'Pilot seat: roll left. Num4 by default.': 'Pilotensitz: nach links rollen. Standard: Num4.',
+    'Aircraft Roll Right': 'Flugzeug: nach rechts rollen',
+    'Pilot seat: roll right. Num6 by default.': 'Pilotensitz: nach rechts rollen. Standard: Num6.',
+    'Aircraft Fire': 'Flugzeug: Feuern',
+    "Pilot seat: fires the aircraft's weapons. Space by default.":
+      'Pilotensitz: feuert die Waffen des Flugzeugs. Standard: Leertaste.',
+    'Aircraft Landing Gear': 'Flugzeug: Fahrwerk',
+    'Pilot seat: raises or lowers the landing gear. G by default.':
+      'Pilotensitz: Fahrwerk ein- oder ausfahren. Standard: G.',
   },
   ru: {
     Play: 'Играть',

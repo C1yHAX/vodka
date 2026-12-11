@@ -1942,10 +1942,10 @@ function renderKeybindsTab(): string {
             <div class="setting-row">
               <div class="setting-info">
                 <div class="setting-label-row">
-                  <span class="setting-label">${esc(action.label)}</span>
+                  <span class="setting-label">${esc(t(action.label))}</span>
                   <span class="kb-pad-tag">${esc(action.pad)}</span>
                 </div>
-                <p class="setting-desc">${esc(action.description)}</p>
+                <p class="setting-desc">${esc(t(action.description))}</p>
               </div>
               <div class="setting-control-cell">
                 <div class="kb-pills">${pillsHtml}${addCaptureHtml}</div>
@@ -1970,7 +1970,7 @@ function renderKeybindsTab(): string {
 
       return `
         <div class="adv-section">
-          <h3 class="adv-section-title">${esc(group.title)}</h3>
+          <h3 class="adv-section-title">${esc(t(group.title))}</h3>
           <div class="flat-rows">${rowsHtml}</div>
         </div>`
     })

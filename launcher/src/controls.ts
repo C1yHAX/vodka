@@ -346,7 +346,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
     title: 'Native PC Actions',
     actions: [
       { key: 'Headlights', label: 'Headlights', pad: 'Native', description: 'Toggles vehicle headlights without ducking (H by default).' },
-      { key: 'QuickThrow', label: 'Quick Throw / Detonate', pad: 'Native', description: 'Throws equipped throwable while aiming and detonates explosives (G by default).' },
+      { key: 'QuickThrow', label: 'Quick Throw / Detonate', pad: 'Native', description: 'Throws equipped throwable while aiming and detonates explosives (B by default).' },
       { key: 'SwitchShoulder', label: 'Swap Camera Shoulder', pad: 'Native', description: 'Swaps left/right aiming shoulder without jumping (X by default).' },
       { key: 'Dive', label: 'Dive Underwater', pad: 'Native', description: 'Dives underwater while swimming (Ctrl by default).' },
       { key: 'VehicleAim', label: 'Drive-By Aim', pad: 'Native', description: 'Aims from cars and boats without braking or opening the Weapon Wheel (RMB by default).' },
@@ -359,6 +359,24 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'Handbrake', label: 'Handbrake', pad: 'Car A', description: 'Car handbrake while driving; Space stays Jump on foot and boats.' },
       { key: 'AircraftYawLeft', label: 'Aircraft Yaw Left', pad: 'Air X', description: 'Rudder yaw left while flying planes, helicopters, or blimps (Q by default).' },
       { key: 'AircraftYawRight', label: 'Aircraft Yaw Right', pad: 'Air B', description: 'Rudder yaw right while flying planes, helicopters, or blimps (E by default).' },
+    ],
+  },
+  {
+    title: 'Walk, Horn, Radio & Flight Keys',
+    actions: [
+      { key: 'Walk', label: 'Walk (hold)', pad: 'Walk', description: 'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.' },
+      { key: 'Horn', label: 'Horn', pad: 'Car LS', description: 'Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.' },
+      { key: 'Radio', label: 'Radio / Vehicle Menu', pad: 'Car D-Left', description: 'At the wheel: opens the radio / vehicle menu (D-Pad Left); outside a vehicle the key keeps its usual action. Q by default.' },
+      { key: 'FlightThrottleUp', label: 'Aircraft Throttle Up / Climb', pad: 'Air RT', description: 'Pilot seat: more throttle, helicopters climb. While any flight key is bound, flight keys fly instead of their on-foot action. W by default.' },
+      { key: 'FlightThrottleDown', label: 'Aircraft Throttle Down / Descend', pad: 'Air LT', description: 'Pilot seat: less throttle or brake, helicopters descend. S by default.' },
+      { key: 'FlightYawLeft', label: 'Aircraft Yaw Left (Flight Key)', pad: 'Air X', description: 'Pilot seat: yaw left, in addition to Aircraft Yaw Left. A by default.' },
+      { key: 'FlightYawRight', label: 'Aircraft Yaw Right (Flight Key)', pad: 'Air B', description: 'Pilot seat: yaw right, in addition to Aircraft Yaw Right. D by default.' },
+      { key: 'FlightPitchDown', label: 'Aircraft Nose Down', pad: 'Air LS Up', description: 'Pilot seat: pitch forward. Num8 by default.' },
+      { key: 'FlightPitchUp', label: 'Aircraft Nose Up', pad: 'Air LS Down', description: 'Pilot seat: pitch back (take off, climb). Num5 by default.' },
+      { key: 'FlightRollLeft', label: 'Aircraft Roll Left', pad: 'Air LS Left', description: 'Pilot seat: roll left. Num4 by default.' },
+      { key: 'FlightRollRight', label: 'Aircraft Roll Right', pad: 'Air LS Right', description: 'Pilot seat: roll right. Num6 by default.' },
+      { key: 'FlightFire', label: 'Aircraft Fire', pad: 'Air RB', description: "Pilot seat: fires the aircraft's weapons. Space by default." },
+      { key: 'FlightGear', label: 'Aircraft Landing Gear', pad: 'Air LS', description: 'Pilot seat: raises or lowers the landing gear. G by default.' },
     ],
   },
   {

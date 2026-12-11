@@ -39,6 +39,19 @@ pub const ACTION_KEYS: &[&str] = &[
     "Handbrake",
     "AircraftYawLeft",
     "AircraftYawRight",
+    "Walk",
+    "Horn",
+    "Radio",
+    "FlightThrottleUp",
+    "FlightThrottleDown",
+    "FlightYawLeft",
+    "FlightYawRight",
+    "FlightPitchDown",
+    "FlightPitchUp",
+    "FlightRollLeft",
+    "FlightRollRight",
+    "FlightFire",
+    "FlightGear",
     "Focus",
     "RightStickMouse",
     "LookUp",
@@ -47,8 +60,28 @@ pub const ACTION_KEYS: &[&str] = &[
     "LookRight",
 ];
 
+/// The seat keys vodka.exe reads (walk on foot, horn and radio at the wheel, the
+/// pilot's seat): written after the vehicle keys, `none` when unbound. Older
+/// vodka.exe versions skip these lines.
+const SEAT_ACTIONS: &[&str] = &[
+    "Walk",
+    "Horn",
+    "Radio",
+    "FlightThrottleUp",
+    "FlightThrottleDown",
+    "FlightYawLeft",
+    "FlightYawRight",
+    "FlightPitchDown",
+    "FlightPitchUp",
+    "FlightRollLeft",
+    "FlightRollRight",
+    "FlightFire",
+    "FlightGear",
+];
+
 /// Newer native/vehicle/minigame action keys whose defaults are filled in when
-/// loading an older `bindings.ini` that didn't mention them at all.
+/// loading an older `bindings.ini` that didn't mention them at all (vodka.exe
+/// fills in the same defaults).
 const BACKFILL_ACTIONS: &[&str] = &[
     "Headlights",
     "QuickThrow",
@@ -58,6 +91,19 @@ const BACKFILL_ACTIONS: &[&str] = &[
     "Handbrake",
     "AircraftYawLeft",
     "AircraftYawRight",
+    "Walk",
+    "Horn",
+    "Radio",
+    "FlightThrottleUp",
+    "FlightThrottleDown",
+    "FlightYawLeft",
+    "FlightYawRight",
+    "FlightPitchDown",
+    "FlightPitchUp",
+    "FlightRollLeft",
+    "FlightRollRight",
+    "FlightFire",
+    "FlightGear",
     "Focus",
     "RightStickMouse",
 ];
@@ -115,13 +161,27 @@ impl Default for Bindings {
             ("DpadLeft", &["Left"][..]),
             ("DpadRight", &["E", "Right"][..]),
             ("Headlights", &["H"][..]),
-            ("QuickThrow", &["G"][..]),
+            // B, not G: G walks on foot and works the landing gear in aircraft.
+            ("QuickThrow", &["B"][..]),
             ("SwitchShoulder", &["X"][..]),
             ("Dive", &["Ctrl"][..]),
             ("VehicleAim", &["Mouse2"][..]),
             ("Handbrake", &["Space"][..]),
             ("AircraftYawLeft", &["Q"][..]),
             ("AircraftYawRight", &["E"][..]),
+            ("Walk", &["G"][..]),
+            ("Horn", &["E"][..]),
+            ("Radio", &["Q"][..]),
+            ("FlightThrottleUp", &["W"][..]),
+            ("FlightThrottleDown", &["S"][..]),
+            ("FlightYawLeft", &["A"][..]),
+            ("FlightYawRight", &["D"][..]),
+            ("FlightPitchDown", &["Num8"][..]),
+            ("FlightPitchUp", &["Num5"][..]),
+            ("FlightRollLeft", &["Num4"][..]),
+            ("FlightRollRight", &["Num6"][..]),
+            ("FlightFire", &["Space"][..]),
+            ("FlightGear", &["G"][..]),
             ("Focus", &["CapsLock", "Mouse4"][..]),
             ("RightStickMouse", &["Alt"][..]),
             ("LookUp", &["I"][..]),
@@ -494,9 +554,11 @@ pub fn format_ini(b: &Bindings) -> String {
         "Handbrake",
         "AircraftYawLeft",
         "AircraftYawRight",
-        "Focus",
-        "RightStickMouse",
-    ] {
+    ]
+    .into_iter()
+    .chain(SEAT_ACTIONS.iter().copied())
+    .chain(["Focus", "RightStickMouse"])
+    {
         write_action(&mut out, action, true);
     }
 
@@ -589,6 +651,35 @@ mod tests {
         assert!(parsed.keyboard_driving);
         assert_eq!(parsed.keys["Headlights"], vec!["H"]);
         assert_eq!(parsed.keys["Focus"], vec!["CapsLock", "Mouse4"]);
+    }
+
+    #[test]
+    fn seat_keys_roundtrip_backfill_and_clear() {
+        let def = Bindings::default();
+        let text = format_ini(&def);
+        assert!(text.contains("QuickThrow = B\n"));
+        assert!(text.contains("AircraftYawLeft = Q\n"));
+        assert!(text.contains("FlightYawLeft = A\n"));
+        assert!(text.contains("FlightYawRight = D\n"));
+        assert!(text.contains("Walk = G\n"));
+        assert!(text.contains("Horn = E\n"));
+        assert!(text.contains("Radio = Q\n"));
+        assert!(text.contains("FlightPitchDown = Num8\n"));
+        assert!(text.contains("FlightFire = Space\n"));
+        for &action in SEAT_ACTIONS {
+            assert!(ACTION_KEYS.contains(&action) && BACKFILL_ACTIONS.contains(&action), "{action}");
+            assert!(!def.keys[action].is_empty(), "{action} has a default");
+        }
+
+        // An older file without them gets the defaults; a cleared key stays cleared.
+        let old = parse("QuickThrow = G\nHorn = none\nFlightGear = Num0\n").expect("parses");
+        assert_eq!(old.keys["Walk"], vec!["G"]);
+        assert_eq!(old.keys["QuickThrow"], vec!["G"]);
+        assert!(old.keys["Horn"].is_empty());
+        assert_eq!(old.keys["FlightGear"], vec!["Num0"]);
+        let saved = format_ini(&validate_and_normalize(old.clone()).expect("valid"));
+        assert!(saved.contains("Horn = none\n"));
+        assert_eq!(parse(&saved).expect("saved parses"), validate_and_normalize(old).expect("valid"));
     }
 
     #[test]
