@@ -387,6 +387,17 @@ html[dir="rtl"] .nav-item {
   background: var(--accent-fg);
 }
 
+.rail-update-btn.fork-update:not(.has-update) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.fork-update .rail-update-label {
+  max-width: 100%;
+  font-size: 12px;
+}
+
 .rail-update-ver {
   font-family: var(--font-sans);
   font-size: 13px;

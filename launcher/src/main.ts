@@ -18,7 +18,7 @@ import {
   graphicsTabFields,
   icons,
   isBinarySwitchDef,
-  keybindGroups,
+  keybindGroupsFor,
   launchFields,
   pathFields,
   postfxFields,
@@ -54,6 +54,7 @@ import type {
   BindingsPayload,
   Bootstrap,
   Config,
+  ControlScheme,
   Definition,
   Hardware,
   LaunchOptions,
@@ -175,6 +176,11 @@ let tokensOpen = false
 let colorSaveTimer: number | undefined
 let copyFeedbackTimer: number | undefined
 let bindingsState: Bindings | undefined
+let scheme: ControlScheme = 'classic'
+let gameScheme: ControlScheme | null = null
+let switchingScheme = false
+let bindingsQueue = Promise.resolve(true)
+const singleKeyActions = new Set(['Headlights', 'QuickThrow', 'SwitchShoulder', 'Dive', 'VehicleAim', 'Handbrake', 'RightStickMouse'])
 let bindingsPath = ''
 let bindingsExists = false
 let bindingsLoading = false
@@ -1753,17 +1759,29 @@ function mouseButtonToToken(button: number): string | null {
   }
 }
 
+function acceptBindings(payload: BindingsPayload): void {
+  bindingsState = payload.bindings
+  bindingsPath = payload.path
+  bindingsExists = payload.exists
+  scheme = payload.scheme
+  if (payload.gameScheme !== undefined) gameScheme = payload.gameScheme
+  bindingsQueue = Promise.resolve(true)
+  bindingsError = undefined
+}
+
 async function refreshBindings(notify = false): Promise<void> {
+  if (switchingScheme) return
   bindingsLoading = true
   bindingsError = undefined
+  if (bindingsState && tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
   try {
+    await flushBindings()
     const payload = await invoke<BindingsPayload>('load_bindings', {
       bindingsPath: config.paths.bindings,
       gameDir: config.paths.gameDir,
+      dataDir: config.paths.dataDir,
     })
-    bindingsState = payload.bindings
-    bindingsPath = payload.path
-    bindingsExists = payload.exists
+    acceptBindings(payload)
     if (notify) setNotice(t('Reloaded bindings.ini from disk.'))
   } catch (error) {
     bindingsError = error instanceof Error ? error.message : String(error)
@@ -1774,30 +1792,69 @@ async function refreshBindings(notify = false): Promise<void> {
   }
 }
 
-async function persistBindings(label = t('Saved')): Promise<void> {
-  if (!bindingsState) return
+function persistBindings(label = t('Saved')): Promise<boolean> {
+  if (!bindingsState) return Promise.resolve(false)
+  window.clearTimeout(bindingsSaveTimer)
+  bindingsSaveTimer = undefined
+  const args = {
+    bindingsPath: config.paths.bindings,
+    gameDir: config.paths.gameDir,
+    scheme,
+    bindings: structuredClone(bindingsState),
+  }
   savingCount++
   updateSyncPill()
-  try {
-    const payload = await invoke<BindingsPayload>('save_bindings', {
-      bindingsPath: config.paths.bindings,
-      gameDir: config.paths.gameDir,
-      bindings: bindingsState,
-    })
-    bindingsState = payload.bindings
+  bindingsQueue = bindingsQueue.then(async () => {
+    const payload = await invoke<BindingsPayload>('save_bindings', args)
+    // A later input event may already have edited bindingsState.
     bindingsPath = payload.path
     bindingsExists = payload.exists
     bindingsError = undefined
     if (!config.paths.bindings && payload.path) {
       config.paths.bindings = payload.path
-      await invoke<void>('save_config', { config })
+      await saveConfig()
     }
     flashSaved(label)
+    return true
+  }).catch(error => {
+    setNotice(error, true)
+    return false
+  }).finally(() => {
+    savingCount = Math.max(0, savingCount - 1)
+    updateSyncPill()
+  })
+  return bindingsQueue
+}
+
+function flushBindings(): Promise<boolean> {
+  return bindingsSaveTimer === undefined ? bindingsQueue : persistBindings()
+}
+
+async function switchScheme(to: ControlScheme): Promise<void> {
+  if (!bindingsState || bindingsLoading || switchingScheme || (scheme === to && gameScheme === to)) return
+  if (isBusyProcess()) {
+    setNotice(t('Close the game to change the control scheme.'), true)
+    return
+  }
+  switchingScheme = true
+  capturingBind = null
+  drawSettingsTabContent()
+  try {
+    if (!await flushBindings()) return
+    await configQueue
+    const payload = await invoke<BindingsPayload>('switch_scheme', {
+      from: scheme, to, bindingsPath, dataDir: config.paths.dataDir,
+    })
+    acceptBindings(payload)
+    flashSaved(t('Saved'))
   } catch (error) {
     setNotice(error, true)
   } finally {
-    savingCount = Math.max(0, savingCount - 1)
-    updateSyncPill()
+    switchingScheme = false
+    if (tab === 'Settings' && settingsTab === 'keybinds') {
+      drawSettingsTabContent()
+      document.querySelector<HTMLButtonElement>('[data-kb-scheme][aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
   }
 }
 
@@ -1922,7 +1979,8 @@ function renderKeybindsTab(): string {
   const aimSliderPct = Math.max(0, Math.min(100, ((b.aimSensitivity - 0.0001) / (0.01 - 0.0001)) * 100))
   const stickSliderPct = Math.max(0, Math.min(100, ((b.sensitivity - 0.01) / (0.5 - 0.01)) * 100))
 
-  const groupsHtml = keybindGroups
+  const name = scheme === 'standard' ? t('Standard') : t('Classic')
+  const groupsHtml = keybindGroupsFor(scheme)
     .map(group => {
       const rowsHtml = group.actions
         .map(action => {
@@ -1960,10 +2018,10 @@ function renderKeybindsTab(): string {
                   <span class="setting-label">${tx(action.label)}</span>
                   <span class="kb-pad-tag">${tx(action.pad)}</span>
                 </div>
-                <p class="setting-desc">${tx(action.description)}</p>
+                ${action.description ? '<p class="setting-desc">' + tx(action.description) + '</p>' : ''}
               </div>
               <div class="setting-control-cell">
-                <div class="kb-pills">${pillsHtml}${addCaptureHtml}</div>
+                <div class="kb-pills">${pillsHtml}${bound.length && singleKeyActions.has(action.key) ? '' : addCaptureHtml}</div>
               </div>
             </div>`
         })
@@ -2002,10 +2060,21 @@ function renderKeybindsTab(): string {
       </button>
     </div>
 
-    <div class="callout">
-      <div class="callout-body">
-        <span class="callout-icon">${icons.info}</span>
-        <span class="callout-text">${t('Choose Classic in the game’s controller settings to match these keys.')}</span>
+    <div class="flat-rows">
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Control scheme')}</span></div>
+          <p class="setting-desc">${tx('Each scheme remembers its own keys.')}
+            ${isBusyProcess() ? tx('Close the game to change the control scheme.')
+              : gameScheme === scheme ? tx('In-game scheme matches {0}.', name)
+              : tx('Also select {0} in the game’s controller settings.', name)}</p>
+        </div>
+        <div class="setting-control-cell">
+          <div class="segmented" role="group" aria-label="${tx('Control scheme')}">
+            <button type="button" class="seg-btn" data-kb-scheme="standard" aria-pressed="${scheme === 'standard'}"${isBusyProcess() ? ' disabled' : ''}>${tx('Standard')}</button>
+            <button type="button" class="seg-btn" data-kb-scheme="classic" aria-pressed="${scheme === 'classic'}"${isBusyProcess() ? ' disabled' : ''}>${tx('Classic')}</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2158,7 +2227,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">${tx('Sprint Mode')}</span></div>
-            <p class="setting-desc">${tx('Only used if you bind an extra Auto-Sprint key (Shift already sprints on Classic via A).')}</p>
+            <p class="setting-desc">${tx('For the dedicated sprint key, use LS on Standard or A on Classic.')}</p>
           </div>
           <div class="setting-control-cell">
             <div class="segmented" role="radiogroup" aria-label="${tx('Sprint Mode')}">${sprintModeOptions
@@ -2189,7 +2258,9 @@ function drawSettingsTabContent(): void {
   const resetBtn = el<HTMLButtonElement>('reset-tab-btn')
   if (resetBtn) {
     resetBtn.hidden = settingsTab === 'game'
+    resetBtn.disabled = settingsTab === 'keybinds' && (switchingScheme || bindingsLoading)
   }
+  host.inert = settingsTab === 'keybinds' && (switchingScheme || bindingsLoading)
 
   if (settingsTab === 'graphics') {
     host.innerHTML = `
@@ -2959,6 +3030,10 @@ async function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Prom
   const input = el<HTMLInputElement>('path-' + key)
   try {
     await invoke<void>('check_path', { key, path: value })
+    if (key === 'bindings' || key === 'gameDir' || key === 'dataDir') {
+      if (switchingScheme) return
+      await flushBindings()
+    }
     if (key === 'dataDir') await flushSettingWrites()
     if (key === 'mfgUnlocker') config.launch.mfgUnlocker = value
     else config.paths[key] = value
@@ -2974,7 +3049,7 @@ async function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Prom
         setNotice(t('Data folder changed. Existing saves in "{0}" were not moved — use PC Setup → Import Saves if you want to copy them here.', previous))
       }
     }
-    if (key === 'bindings' || key === 'gameDir') {
+    if (key === 'bindings' || key === 'gameDir' || key === 'dataDir') {
       bindingsState = undefined
       await refreshBindings()
     }
@@ -3009,7 +3084,7 @@ async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
 }
 
 async function launchProcess(kind: ProcessKind): Promise<void> {
-  if (isBusyProcess() || runtimeBusy) return
+  if (isBusyProcess() || runtimeBusy || switchingScheme) return
   if (kind === 'play' && !ready) return
   starting = true
   resetLiveMetrics(kind)
@@ -3018,6 +3093,7 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
 
   try {
     await flushSettingWrites()
+    if (kind === 'play') await flushBindings()
     await Promise.all([configQueue, settingsQueue])
     await invoke<void>('start_process', { config, kind, changes: {} })
   } catch (error) {
@@ -3248,27 +3324,29 @@ function applyBestPreset(): void {
 
 async function resetActiveSettingsTab(): Promise<void> {
   if (settingsTab === 'keybinds') {
+    if (bindingsLoading || switchingScheme) return
     capturingBind = null
+    switchingScheme = true
+    drawSettingsTabContent()
     savingCount++
     updateSyncPill()
     try {
+      await flushBindings()
       const payload = await invoke<BindingsPayload>('reset_bindings', {
         bindingsPath: config.paths.bindings,
         gameDir: config.paths.gameDir,
       })
-      bindingsState = payload.bindings
-      bindingsPath = payload.path
-      bindingsExists = payload.exists
-      bindingsError = undefined
+      acceptBindings(payload)
       if (!config.paths.bindings && payload.path) {
         config.paths.bindings = payload.path
-        await invoke<void>('save_config', { config })
+        await saveConfig()
       }
-      drawSettingsTabContent()
       flashSaved(t('Keybinds reset'))
     } catch (error) {
       setNotice(error, true)
     } finally {
+      switchingScheme = false
+      if (tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
       savingCount = Math.max(0, savingCount - 1)
       updateSyncPill()
     }
@@ -3736,6 +3814,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         renderPane()
         try {
           setupResults['saves:' + source] = await invoke<string>('import_saves', { source, dataDir: config.paths.dataDir })
+          await refreshBindings()
         } catch (error) {
           setupResults['saves:' + source] = String(error)
         } finally {
@@ -3759,14 +3838,15 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
 }
 
 /* ============================================================================
- * Auto-Updater (GitHub Releases, git.gtahub.st mirror)
+ * Auto-Updater (the backend chooses the release channel at build time)
  * ============================================================================ */
 
 function drawUpdateUi(): void {
-  const version = boot?.appVersion || '0.2.0'
+  const version = boot?.appVersion ?? ''
   const railBtn = el<HTMLButtonElement>('rail-update-btn')
   if (railBtn) {
     railBtn.disabled = updateChecking || updateInstalling
+    railBtn.classList.toggle('fork-update', Boolean(boot?.updateRepo))
     railBtn.classList.toggle('has-update', Boolean(updateInfo?.updateAvailable))
     if (updateInstalling) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">${tx('Updating…')}</span>`
@@ -3777,7 +3857,9 @@ function drawUpdateUi(): void {
       railBtn.title = t('VODKA v{0} is available — click to install', updateInfo.latestVersion)
     } else {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">${tx('Check updates')}</span>`
-      railBtn.title = t('VODKA v{0} — check for updates (GitHub, mirror git.gtahub.st)', version)
+      railBtn.title = boot?.updateRepo
+        ? `VODKA v${version} · ${t('Check updates')} · GitHub ${boot.updateRepo}`
+        : t('VODKA v{0} — check for updates (GitHub, mirror git.gtahub.st)', version)
     }
   }
 
@@ -3832,11 +3914,6 @@ function drawUpdateUi(): void {
 
 async function checkForUpdates(manual: boolean): Promise<void> {
   if (updateChecking || updateInstalling) return
-  if (manual && updateInfo?.updateAvailable && updateDismissed) {
-    updateDismissed = false
-    drawUpdateUi()
-    return
-  }
   updateChecking = true
   drawUpdateUi()
   try {
@@ -3848,6 +3925,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
       setNotice(t('VODKA v{0} is up to date.', info.currentVersion))
     }
   } catch (error) {
+    updateInfo = undefined
     if (manual) setNotice(error, true)
   } finally {
     updateChecking = false
@@ -3856,7 +3934,7 @@ async function checkForUpdates(manual: boolean): Promise<void> {
 }
 
 async function installUpdate(): Promise<void> {
-  if (updateInstalling) return
+  if (updateInstalling || updateChecking || !updateInfo?.updateAvailable) return
   if (isBusyProcess()) {
     setNotice(t('Stop VODKA before installing an update.'), true)
     return
@@ -3870,7 +3948,10 @@ async function installUpdate(): Promise<void> {
   updateProgress = { stage: 'checking', message: 'Starting update…', bytes: 0, total: null }
   updateChrome()
   try {
-    await invoke<UpdateInfo>('install_update', { larpExe: config.paths.larpExe })
+    await invoke<UpdateInfo>('install_update', {
+      larpExe: config.paths.larpExe,
+      expectedVersion: updateInfo.latestVersion,
+    })
   } catch (error) {
     updateInstalling = false
     updateProgress = undefined
@@ -3902,6 +3983,9 @@ function wireEvents(): void {
           b.setAttribute('aria-pressed', String(b.dataset.uiScale === button.dataset.uiScale))
         }
         await applyUiScale()
+        return
+      } else if (button.dataset.kbScheme === 'standard' || button.dataset.kbScheme === 'classic') {
+        await switchScheme(button.dataset.kbScheme)
         return
       } else if (button.dataset.kbCancel) {
         capturingBind = null
@@ -4201,7 +4285,7 @@ function wireEvents(): void {
     event => {
       if (!capturingBind) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('[data-kb-cancel], [data-kb-bind-esc]')) return
+      if (target?.closest('[data-kb-cancel], [data-kb-bind-esc], [data-kb-scheme]')) return
       event.preventDefault()
       event.stopPropagation()
       const token = mouseButtonToToken(event.button)
@@ -4381,8 +4465,8 @@ function mountShell(): void {
                 <span class="rail-link-text"><strong>${tx('Support VODKA')}</strong><small>${tx('Buy me a Ko-fi')}</small></span>
               </button>
             </div>
-            <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="${tx('Check for updates (GitHub, mirror git.gtahub.st)')}">
-              <span class="rail-update-ver">v0.2.0</span>
+            <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="${tx('Check updates')}">
+              <span class="rail-update-ver">v${esc(boot?.appVersion)}</span>
               <span class="rail-update-label">${tx('Check updates')}</span>
             </button>
           </div>
@@ -4475,8 +4559,12 @@ async function main(): Promise<void> {
         } else {
           setNotice(process.message, process.failed)
         }
-        if (process.kind === 'play') void refreshSettings()
+        if (process.kind === 'play') {
+          void refreshSettings()
+          void refreshBindings()
+        }
       }
+      if (wasActive !== process.active && tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
       updateChrome()
     }),
     listen<LogLine[]>('process-log', ({ payload }) => {

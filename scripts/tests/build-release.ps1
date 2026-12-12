@@ -81,6 +81,15 @@ try {
         }
     } finally { $archive.Dispose() }
 
+    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' ($id + 'VODKA-UPDATE:1.2.3-cnf.10;')
+    Assert-PackageFailure 'Wrong launcher update channel'
+    & $packager -TargetDir $target -SkipBuild -SkipInstaller -CnfRevision 10
+    $cnfZip = Join-Path $fixture 'dist\cnf\vodka-cnf-1.2.3-10-win64.zip'
+    $cnfSums = [IO.File]::ReadAllText((Join-Path $fixture 'dist\cnf\SHA256SUMS.txt')).Trim()
+    if ($cnfSums -ne "$((Get-FileHash -LiteralPath $cnfZip).Hash)  vodka-cnf-1.2.3-10-win64.zip") {
+        throw 'Incorrect CNF package name or checksum.'
+    }
+    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' $id
     Set-FixtureFile $lock ("[[package]]`n$package" -replace '1\.2\.3', '1.2.4')
     Assert-PackageFailure 'Versions disagree: .*Cargo\.lock=1\.2\.4'
     Set-FixtureFile $lock ("[[package]]`n$package" -replace 'larp-launcher', 'other')

@@ -1,6 +1,21 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "Control scheme": "操作配置",
+  "Standard": "標準",
+  "Each scheme remembers its own keys.": "每個配置會分別儲存按鍵設定。",
+  "Close the game to change the control scheme.": "請關閉遊戲再切換操作配置。",
+  "In-game scheme matches {0}.": "遊戲內也已選擇「{0}」。",
+  "Also select {0} in the game’s controller settings.": "請在遊戲的控制器設定中也選擇「{0}」。",
+  "Sprint while moving on foot.": "步行移動時衝刺。",
+  "Sprint on foot or confirm in menus.": "步行時衝刺或在選單中確認。",
+  "Right stick click": "按下右搖桿",
+  "Jump / Climb / Confirm": "跳躍 / 攀爬 / 確認",
+  "Crouch / Cancel": "蹲下 / 取消",
+  "Reload / Melee": "裝填 / 近戰",
+  "Left stick click": "按下左搖桿",
+  "Use the sprint key for on-foot sprinting only.": "若只想在步行時衝刺，請使用衝刺鍵。",
+  "For the dedicated sprint key, use LS on Standard or A on Classic.": "專用衝刺鍵在標準配置中使用 LS，經典配置中使用 A。",
   "Horn": "喇叭",
   "Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.": "駕駛時按住即可按喇叭；不在載具中時，此鍵維持原本功能。預設 E。",
   "Radio / Vehicle Menu": "收音機 / 載具選單",

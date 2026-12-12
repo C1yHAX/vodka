@@ -43,6 +43,16 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
+    // Fork builds opt in explicitly. A regular upstream build keeps its own
+    // version, repository and mirror, regardless of the checkout's remotes.
+    println!("cargo:rerun-if-env-changed=VODKA_CNF_REVISION");
+    let mut version = env::var("CARGO_PKG_VERSION").unwrap();
+    if let Some(revision) = env::var("VODKA_CNF_REVISION").ok().filter(|s| !s.is_empty()) {
+        let n = revision.parse::<u32>().expect("Invalid VODKA_CNF_REVISION");
+        assert!(n > 0 && n.to_string() == revision, "Expected a positive CNF revision");
+        version.push_str(&format!("-cnf.{n}"));
+    }
+    println!("cargo:rustc-env=VODKA_UPDATE_VERSION={version}");
     emit_shipped_shaders();
     tauri_build::build();
 }

@@ -90,6 +90,7 @@ export interface Definition {
 
 export interface Bootstrap {
   appVersion: string
+  updateRepo: string | null
   systemLanguage: string | null
   config: Config
   configPath: string
@@ -196,9 +197,13 @@ export interface Bindings {
   keys: Record<string, string[]>
 }
 
+export type ControlScheme = 'standard' | 'classic'
+
 export interface BindingsPayload {
   path: string
   exists: boolean
+  scheme: ControlScheme
+  gameScheme?: ControlScheme | null
   bindings: Bindings
 }
 

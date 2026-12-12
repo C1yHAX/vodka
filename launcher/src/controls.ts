@@ -1,4 +1,4 @@
-import type { Definition, LaunchOptions, Paths, SettingsTab } from './types'
+import type { ControlScheme, Definition, LaunchOptions, Paths, SettingsTab } from './types'
 
 export interface PathFieldMeta {
   key: keyof Paths
@@ -380,7 +380,7 @@ export const keybindGroups: KeybindGroupMeta[] = [
       { key: 'MoveDown', label: 'Move Backward / Brake', pad: 'LS Down', description: 'Walk backward or brake/reverse vehicles.' },
       { key: 'MoveLeft', label: 'Move Left / Steer Left', pad: 'LS Left', description: 'Strafe or steer left.' },
       { key: 'MoveRight', label: 'Move Right / Steer Right', pad: 'LS Right', description: 'Strafe or steer right.' },
-      { key: 'Sprint', label: 'Auto-Sprint Key (Optional)', pad: 'Sprint', description: 'Optional extra auto-sprint key (Shift already sprints via A on Classic scheme).' },
+      { key: 'Sprint', label: 'Auto-Sprint Key (Optional)', pad: 'Sprint', description: 'Sprint while moving on foot.' },
       { key: 'Walk', label: 'Walk (hold)', pad: 'Walk', description: 'Hold on foot to walk slowly (the left stick is shortened to 40%). G by default.' },
     ],
   },
@@ -389,14 +389,14 @@ export const keybindGroups: KeybindGroupMeta[] = [
     actions: [
       { key: 'RT', label: 'Fire / Attack', pad: 'RT', description: 'Primary trigger (shoot on foot, fire in vehicles).' },
       { key: 'LT', label: 'Aim / Brake', pad: 'LT', description: 'Left trigger (aim on foot, cinematic speed down).' },
-      { key: 'A', label: 'Run / Sprint / Confirm', pad: 'A', description: 'Hold Shift to run/sprint on Classic scheme; Enter confirms menus.' },
+      { key: 'A', label: 'Run / Sprint / Confirm', pad: 'A', description: 'Sprint on foot or confirm in menus.' },
       { key: 'B', label: 'Reload / Cancel / Melee', pad: 'B', description: 'Reload weapon, melee, or go back in menus.' },
       { key: 'X', label: 'Jump / Climb / Boat Jump', pad: 'X', description: 'Jump, climb, boat jump, or Cinematic Auto Drive.' },
       { key: 'Y', label: 'Enter / Exit Vehicle', pad: 'Y', description: 'Enter, hijack, or exit vehicles.' },
       { key: 'LB', label: 'Weapon Wheel', pad: 'LB', description: 'Hold Tab for Weapon Wheel (mouse selects; scroll cycles items).' },
       { key: 'RB', label: 'Cover / Car Fire', pad: 'RB', description: 'Take cover on foot or fire from vehicles.' },
       { key: 'LS', label: 'Crouch / Horn / Gear', pad: 'LS', description: 'Crouch on foot, horn in cars, landing gear in aircraft.' },
-      { key: 'RS', label: 'Look Behind', pad: 'RS', description: 'Look behind on foot and in vehicles (C or Middle Click).' },
+      { key: 'RS', label: 'Look Behind', pad: 'RS', description: 'Right stick click' },
     ],
   },
   {
@@ -422,6 +422,21 @@ export const keybindGroups: KeybindGroupMeta[] = [
     ],
   },
 ]
+
+export function keybindGroupsFor(scheme: ControlScheme): KeybindGroupMeta[] {
+  if (scheme === 'classic') return keybindGroups
+  const standard: Record<string, Pick<KeybindActionMeta, 'label' | 'description'>> = {
+    Sprint: { label: 'Sprint', description: 'Sprint while moving on foot.' },
+    A: { label: 'Jump / Climb / Confirm', description: '' },
+    B: { label: 'Crouch / Cancel', description: '' },
+    X: { label: 'Reload / Melee', description: '' },
+    LS: { label: 'Left stick click', description: 'Use the sprint key for on-foot sprinting only.' },
+  }
+  return keybindGroups.map(group => ({
+    ...group,
+    actions: group.actions.map(action => ({ ...action, ...standard[action.key] })),
+  }))
+}
 
 /** Player-facing primary Graphics tab fields (in clean player priority order). */
 export const graphicsTabFields: string[] = [

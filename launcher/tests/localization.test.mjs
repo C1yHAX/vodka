@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import ts from 'typescript'
-import { allowsNative, renderDimensions, segmentedTitleControls, advancedGroups, runtimeHighlights } from '../src/controls.ts'
+import { allowsNative, renderDimensions, segmentedTitleControls, advancedGroups, runtimeHighlights, keybindGroupsFor } from '../src/controls.ts'
 import { getLanguage, LAUNCHER_LANGUAGES, setLanguage, systemLocale, t } from '../src/i18n.ts'
 
 // Resolve the extensionless imports that Vite normally handles.
@@ -16,6 +16,21 @@ const { backendText } = await import('../src/backend-text.ts')
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const languages = LAUNCHER_LANGUAGES.map(([code]) => code).filter(code => !['en', 'auto'].includes(code))
 globalThis.document = { documentElement: {} }
+
+test('switching layouts relabels the same 48 editable actions without mutating Classic', () => {
+  const actions = scheme => Object.fromEntries(keybindGroupsFor(scheme).flatMap(g => g.actions.map(a => [a.key, a.label])))
+  const classic = actions('classic')
+  const standard = actions('standard')
+  assert.equal(Object.keys(standard).length, 48)
+  assert.deepEqual(Object.keys(standard), Object.keys(classic))
+  assert.match(standard.A, /Jump/)
+  assert.match(standard.B, /Crouch/)
+  assert.match(standard.X, /Reload/)
+  assert.match(standard.Sprint, /Sprint/)
+  assert.match(classic.LS, /Crouch/)
+  assert.match(classic.A, /Sprint/)
+  assert.deepEqual(actions('classic'), classic)
+})
 
 test('Windows display language, regional aliases and manual overrides', async () => {
   for (const [tag, expected] of [

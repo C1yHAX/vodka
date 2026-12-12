@@ -113,7 +113,70 @@ const BACKFILL_ACTIONS: &[&str] = &[
 pub struct BindingsPayload {
     pub path: PathBuf,
     pub exists: bool,
+    pub scheme: Scheme,
     pub bindings: Bindings,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scheme {
+    Standard,
+    Classic,
+}
+
+// Keep both layouts in one atomic INI write. The game reads the active keys
+// normally and preserves comment lines when editing individual keys via F10.
+const PROFILE_PREFIX: &str = "# VODKA controls = ";
+
+#[derive(Deserialize, Serialize)]
+struct Profiles {
+    active: Scheme,
+    alternate: Option<KeyMap>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct KeyMap {
+    keys: BTreeMap<String, Vec<String>>,
+    sprint_mode: String,
+}
+
+impl Profiles {
+    fn read(text: &str, bindings: &Bindings) -> Result<Self> {
+        if let Some(value) = text
+            .lines()
+            .find_map(|line| line.trim_start_matches('\u{feff}').strip_prefix(PROFILE_PREFIX))
+        {
+            return serde_json::from_str(value).context("Invalid VODKA controls profile");
+        }
+        // Legacy Standard files use the dedicated moving LS sprint and A to jump.
+        let standard = matches!(bindings.sprint_mode.as_str(), "hold" | "click")
+            && !bindings.keys["Sprint"].is_empty()
+            && (bindings.keys["A"].iter().any(|k| k == "Space")
+                || bindings.keys["X"].iter().any(|k| k == "R"));
+        Ok(Self {
+            active: if standard { Scheme::Standard } else { Scheme::Classic },
+            alternate: None,
+        })
+    }
+
+    fn select(&mut self, b: &mut Bindings, target: Scheme) {
+        if self.active == target {
+            return;
+        }
+        let previous = KeyMap {
+            keys: b.keys.clone(),
+            sprint_mode: b.sprint_mode.clone(),
+        };
+        if let Some(saved) = self.alternate.take() {
+            b.keys = saved.keys;
+            b.sprint_mode = saved.sprint_mode;
+        } else {
+            // Seed only once. Subsequent switches restore the exact edited map.
+            b.convert_scheme(target);
+        }
+        self.active = target;
+        self.alternate = Some(previous);
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -210,6 +273,35 @@ impl Default for Bindings {
             wheel_weapon_switch: true,
             sprint_mode: "tap".to_owned(),
             keys,
+        }
+    }
+}
+
+impl Bindings {
+    fn convert_scheme(&mut self, target: Scheme) {
+        let before = self.keys.clone();
+        let mapping = match target {
+            Scheme::Standard => {
+                self.sprint_mode = "hold".into();
+                [("Sprint", "A"), ("A", "X"), ("B", "LS"), ("X", "B")]
+            }
+            Scheme::Classic => [("A", "Sprint"), ("X", "A"), ("LS", "B"), ("B", "X")],
+        };
+        let clear = if target == Scheme::Standard { "LS" } else { "Sprint" };
+        self.keys.insert(clear.into(), Vec::new());
+        for (to, from) in mapping {
+            let mut list = before[from].clone();
+            // Menu shortcuts remain on their physical confirm/cancel buttons.
+            list.retain(|k| !matches!((from, k.as_str()), ("A", "Enter") | ("B", "Backspace")));
+            let shortcut = match to {
+                "A" => "Enter",
+                "B" => "Backspace",
+                _ => "",
+            };
+            if before[to].iter().any(|k| k == shortcut) && !list.iter().any(|k| k == shortcut) {
+                list.push(shortcut.into());
+            }
+            self.keys.insert(to.into(), list);
         }
     }
 }
@@ -653,21 +745,26 @@ pub fn format_ini(b: &Bindings) -> String {
         "LookLeft",
         "LookRight",
     ] {
-        write_action(&mut out, action, false);
+        write_action(&mut out, action, action == "LS");
     }
     out
 }
 
 pub fn load(path: &Path) -> Result<BindingsPayload> {
     match fs::read_to_string(path) {
-        Ok(text) => Ok(BindingsPayload {
-            path: path.to_owned(),
-            exists: true,
-            bindings: parse(&text)?,
-        }),
+        Ok(text) => {
+            let bindings = parse(&text)?;
+            Ok(BindingsPayload {
+                path: path.to_owned(),
+                exists: true,
+                scheme: Profiles::read(&text, &bindings)?.active,
+                bindings,
+            })
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BindingsPayload {
             path: path.to_owned(),
             exists: false,
+            scheme: Scheme::Classic,
             bindings: Bindings::default(),
         }),
         Err(error) => Err(error).with_context(|| format!("Reading {}", path.display())),
@@ -675,29 +772,54 @@ pub fn load(path: &Path) -> Result<BindingsPayload> {
 }
 
 pub fn save(path: &Path, bindings: Bindings) -> Result<BindingsPayload> {
-    let mut clean = validate_and_normalize(bindings)?;
+    edit(path, Some(bindings), None, None)
+}
+
+pub fn save_profile(path: &Path, bindings: Bindings, scheme: Scheme) -> Result<BindingsPayload> {
+    edit(path, Some(bindings), Some(scheme), None)
+}
+
+pub fn switch(path: &Path, from: Scheme, to: Scheme) -> Result<BindingsPayload> {
+    edit(path, None, Some(from), Some(to))
+}
+
+fn edit(path: &Path, edit: Option<Bindings>, expected: Option<Scheme>, target: Option<Scheme>) -> Result<BindingsPayload> {
     // Preserve sections and unknown assignments from disk without exposing
     // arbitrary INI lines as writable fields in the frontend payload.
     let mut extras = String::new();
     let original = settings::read_optional(path)?;
-    if !original.is_empty() {
-        let on_disk = parse_with_extras(&original, |line| {
+    let on_disk = if !original.is_empty() {
+        parse_with_extras(&original, |line| {
             extras.push_str(line);
             extras.push('\n');
-        })?;
-        // The user may have edited the switch while the Keybinds tab was open.
-        clean.enabled = on_disk.enabled;
+        })?
+    } else {
+        Bindings::default()
+    };
+    let mut profiles = Profiles::read(&original, &on_disk)?;
+    ensure!(expected.is_none_or(|s| s == profiles.active), "Reload bindings.ini from disk");
+    let enabled = on_disk.enabled;
+    let mut clean = edit.unwrap_or(on_disk);
+    if !original.is_empty() {
+        clean.enabled = enabled;
     }
-    write_bindings(path, clean, &extras)
+    if let Some(to) = target {
+        profiles.select(&mut clean, to);
+    }
+    write_bindings(path, validate_and_normalize(clean)?, &extras, profiles)
 }
 
-fn write_bindings(path: &Path, clean: Bindings, extras: &str) -> Result<BindingsPayload> {
+fn write_bindings(path: &Path, clean: Bindings, extras: &str, profiles: Profiles) -> Result<BindingsPayload> {
     let mut ini = format_ini(&clean);
+    ini.push_str(PROFILE_PREFIX);
+    ini.push_str(&serde_json::to_string(&profiles)?);
+    ini.push('\n');
     ini.push_str(extras);
     settings::atomic_write(path, ini.as_bytes())?;
     Ok(BindingsPayload {
         path: path.to_owned(),
         exists: true,
+        scheme: profiles.active,
         bindings: clean,
     })
 }
@@ -720,15 +842,88 @@ fn scan_enabled(text: &str) -> Option<bool> {
 /// VODKA's mouse and keyboard back on for TrueKeys / input-mod users.
 pub fn reset(path: &Path) -> Result<BindingsPayload> {
     let mut defaults = Bindings::default();
-    if let Some(enabled) = scan_enabled(&settings::read_optional(path)?) {
+    let original = settings::read_optional(path)?;
+    let mut extras = String::new();
+    let parsed = parse_with_extras(&original, |line| {
+        extras.push_str(line);
+        extras.push('\n');
+    });
+    if parsed.is_err() {
+        extras.clear();
+    }
+    let profiles = Profiles::read(&original, &parsed.unwrap_or_default())?;
+    if profiles.active == Scheme::Standard {
+        defaults.convert_scheme(Scheme::Standard);
+    }
+    if let Some(enabled) = scan_enabled(&original) {
         defaults.enabled = enabled;
     }
-    write_bindings(path, defaults, "")
+    write_bindings(path, defaults, &extras, profiles)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_legacy_standard_keeps_two_independent_maps_and_live_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        fs::write(&path, "Enabled = 0\nA = Space\nB = C\nX = R\nSprint = Shift\nSprintMode = hold\n\
+            LS = none\nRS = Mouse3\nDive = C\nWalk = Ctrl\n[Mod]\nExtra = 10\n").unwrap();
+        let first = load(&path).unwrap();
+        assert_eq!(first.scheme, Scheme::Standard);
+        let mut classic = switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings;
+        assert_eq!(classic.keys["A"], ["Shift"]);
+        assert_eq!(classic.keys["LS"], ["C"]);
+        assert_eq!(classic.keys["X"], ["Space"]);
+        assert_eq!(classic.keys["B"], ["R"]);
+        assert!(classic.keys["Sprint"].is_empty());
+        assert_eq!(classic.keys["Dive"], ["C"]);
+        assert_eq!(classic.keys["RS"], ["Mouse3"]);
+        assert!(!classic.enabled);
+        classic.keys.insert("LS".into(), vec!["Z".into()]);
+        classic.sprint_mode = "tap".into();
+        save_profile(&path, classic.clone(), Scheme::Classic).unwrap();
+        assert!(save_profile(&path, first.bindings.clone(), Scheme::Standard).is_err());
+        let text = fs::read_to_string(&path).unwrap().replace("Dive = C", "Dive = Z");
+        fs::write(&path, text).unwrap();
+        classic.keys.insert("Dive".into(), vec!["Z".into()]);
+        assert_eq!(switch(&path, Scheme::Classic, Scheme::Standard).unwrap(), first);
+        let mut updated = first.bindings.clone();
+        updated.keys.insert("X".into(), vec!["K".into()]);
+        save_profile(&path, updated.clone(), Scheme::Standard).unwrap();
+        assert_eq!(switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings, classic);
+        assert_eq!(switch(&path, Scheme::Classic, Scheme::Standard).unwrap().bindings, updated);
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches(PROFILE_PREFIX).count(), 1);
+        assert!(text.ends_with("[Mod]\nExtra = 10\n"));
+        let reset = reset(&path).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().ends_with("[Mod]\nExtra = 10\n"));
+        assert_eq!(reset.scheme, Scheme::Standard);
+        assert_eq!(reset.bindings.keys["Sprint"], ["Shift"]);
+        assert_eq!(reset.bindings.sprint_mode, "hold");
+        assert!(!reset.bindings.enabled);
+        let restored = switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings;
+        assert_eq!(restored.keys, classic.keys);
+        assert_eq!(restored.sprint_mode, "tap");
+    }
+
+    #[test]
+    fn new_file_and_classic_migration_preserve_menu_shortcuts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        let standard = switch(&path, Scheme::Classic, Scheme::Standard).unwrap();
+        assert_eq!(standard.bindings.keys["A"], ["Space", "X", "Enter"]);
+        assert_eq!(standard.bindings.keys["B"], ["Ctrl", "Backspace"]);
+        assert_eq!(standard.bindings.keys["X"], ["R"]);
+        assert_eq!(standard.bindings.keys["Sprint"], ["Shift"]);
+        assert_eq!(load(&path).unwrap(), standard);
+        assert_eq!(switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings, Bindings::default());
+        fs::write(&path, "A = Shift\n# VODKA controls = invalid\n").unwrap();
+        assert!(switch(&path, Scheme::Classic, Scheme::Standard).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "A = Shift\n# VODKA controls = invalid\n");
+    }
 
     #[test]
     fn default_bindings_roundtrip_and_preserve_rockstar_pc_defaults() {

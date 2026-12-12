@@ -2,6 +2,7 @@
 
 mod bindings;
 mod config;
+mod controller;
 mod hardware;
 mod pcsetup;
 mod process;
@@ -40,6 +41,7 @@ fn reply<T>(result: Result<T>) -> Reply<T> {
 #[serde(rename_all = "camelCase")]
 struct Bootstrap {
     app_version: String,
+    update_repo: Option<&'static str>,
     system_language: Option<String>,
     config: Config,
     config_path: PathBuf,
@@ -56,6 +58,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
     };
     Bootstrap {
         app_version: updater::CURRENT_VERSION.to_owned(),
+        update_repo: (updater::primary_source() == updater::Source::Cnf).then_some(updater::CNF_REPO),
         system_language: config::system_language(),
         config,
         config_path: state.base.join("launcher-config.json"),
@@ -93,15 +96,57 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
     reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Controls {
+    #[serde(flatten)]
+    payload: bindings::BindingsPayload,
+    game_scheme: Option<bindings::Scheme>,
+}
+
 #[tauri::command]
 fn load_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
     game_dir: PathBuf,
-) -> Reply<bindings::BindingsPayload> {
+    data_dir: PathBuf,
+) -> Reply<Controls> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &game_dir, &state.base);
-    reply(bindings::load(&target))
+    reply(bindings::load(&target).map(|payload| Controls {
+        payload,
+        game_scheme: controller::current(&data_dir),
+    }))
+}
+
+#[tauri::command]
+fn switch_scheme(
+    state: State<'_, Launcher>,
+    from: bindings::Scheme,
+    to: bindings::Scheme,
+    bindings_path: PathBuf,
+    data_dir: PathBuf,
+) -> Reply<Controls> {
+    let _operation = state
+        .operations
+        .try_lock()
+        .map_err(|_| "Another launcher operation is in progress".to_owned())?;
+    let _settings = state.settings_io.lock().unwrap();
+    reply((|| {
+        let paths = Config::load(&state.base)?.paths;
+        let exe = paths.larp_exe.file_name().unwrap_or_default().to_string_lossy();
+        let running = pcsetup::processes();
+        ensure!(
+            !state.runner.busy() && !running.is_empty()
+                && !running.iter().any(|name| name == "vodka.exe" || name.eq_ignore_ascii_case(&exe)),
+            "Close the game to change the control scheme."
+        );
+        let path = bindings::resolve_path(&paths.bindings, &paths.game_dir, &state.base);
+        ensure!(path == bindings_path && data_dir == paths.data_dir, "Reload bindings.ini from disk");
+        let payload = bindings::switch(&path, from, to)?;
+        let game_scheme = controller::activate(&paths.data_dir, to);
+        Ok(Controls { payload, game_scheme })
+    })())
 }
 
 #[tauri::command]
@@ -110,10 +155,11 @@ fn save_bindings(
     bindings_path: PathBuf,
     game_dir: PathBuf,
     bindings: bindings::Bindings,
+    scheme: bindings::Scheme,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &game_dir, &state.base);
-    reply(bindings::save(&target, bindings))
+    reply(bindings::save_profile(&target, bindings, scheme))
 }
 
 #[tauri::command]
@@ -223,6 +269,7 @@ async fn install_update(
     app: AppHandle,
     state: State<'_, Launcher>,
     larp_exe: PathBuf,
+    expected_version: String,
 ) -> Reply<updater::UpdateInfo> {
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
@@ -235,7 +282,7 @@ async fn install_update(
                 !state.runner.busy(),
                 "Stop VODKA before installing an update"
             );
-            updater::install_and_restart(&app, &state.base, &larp_exe)
+            updater::install_and_restart(&app, &state.base, &larp_exe, &expected_version)
         })())
     })
     .await
@@ -332,7 +379,10 @@ fn open_logs(state: State<'_, Launcher>) -> Reply<()> {
 /// The build's identity (`build.rs`), kept in the executable as
 /// `VODKA-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
 #[used]
-static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!(
+    "VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"),
+    ";VODKA-UPDATE:", env!("VODKA_UPDATE_VERSION"), ";"
+);
 
 fn main() {
     std::hint::black_box(BUILD_ID);
@@ -379,6 +429,7 @@ fn main() {
             load_settings,
             save_settings,
             load_bindings,
+            switch_scheme,
             save_bindings,
             reset_bindings,
             start_process,

@@ -1,6 +1,22 @@
 // Full Korean (ko) launcher translations for VODKA.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Control scheme": "조작 방식",
+  "Standard": "기본",
+  "Classic": "클래식",
+  "Each scheme remembers its own keys.": "조작 방식별로 키 설정을 따로 저장합니다.",
+  "Close the game to change the control scheme.": "조작 방식을 변경하려면 게임을 종료하세요.",
+  "In-game scheme matches {0}.": "게임에서도 {0} 방식을 사용합니다.",
+  "Also select {0} in the game’s controller settings.": "게임의 컨트롤러 설정에서도 {0} 방식을 선택하세요.",
+  "Sprint while moving on foot.": "걸어서 이동할 때 달립니다.",
+  "Sprint on foot or confirm in menus.": "달리거나 메뉴에서 선택을 확인합니다.",
+  "Right stick click": "오른쪽 스틱 누르기",
+  "Jump / Climb / Confirm": "점프 / 오르기 / 확인",
+  "Crouch / Cancel": "웅크리기 / 취소",
+  "Reload / Melee": "재장전 / 근접 공격",
+  "Left stick click": "왼쪽 스틱 누르기",
+  "Use the sprint key for on-foot sprinting only.": "도보 이동 중에만 달리려면 달리기 키를 사용하세요.",
+  "For the dedicated sprint key, use LS on Standard or A on Classic.": "달리기 전용 키는 기본 방식에서 LS, 클래식 방식에서 A를 사용하세요.",
   "Horn": "경적",
   "Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.": "운전 중에 누르고 있으면 경적을 울립니다. 차량 밖에서는 키가 원래 동작을 유지합니다. 기본값: E.",
   "Radio / Vehicle Menu": "라디오 / 차량 메뉴",

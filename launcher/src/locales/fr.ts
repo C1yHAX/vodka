@@ -1,6 +1,22 @@
 // Traduction française du lanceur VODKA.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Control scheme": "Configuration des commandes",
+  "Standard": "Standard",
+  "Classic": "Classique",
+  "Each scheme remembers its own keys.": "Chaque configuration conserve ses propres touches.",
+  "Close the game to change the control scheme.": "Fermez le jeu pour changer de configuration.",
+  "In-game scheme matches {0}.": "Le jeu utilise aussi « {0} ».",
+  "Also select {0} in the game’s controller settings.": "Sélectionnez aussi « {0} » dans les paramètres de manette du jeu.",
+  "Sprint while moving on foot.": "Sprintez en vous déplaçant à pied.",
+  "Sprint on foot or confirm in menus.": "Sprintez à pied ou validez dans les menus.",
+  "Right stick click": "Clic sur le stick droit",
+  "Jump / Climb / Confirm": "Sauter / Grimper / Valider",
+  "Crouch / Cancel": "S’accroupir / Annuler",
+  "Reload / Melee": "Recharger / Corps à corps",
+  "Left stick click": "Clic sur le stick gauche",
+  "Use the sprint key for on-foot sprinting only.": "Utilisez la touche de sprint pour sprinter uniquement à pied.",
+  "For the dedicated sprint key, use LS on Standard or A on Classic.": "Pour la touche de sprint dédiée, choisissez LS en mode Standard ou A en mode Classique.",
   "Horn": "Klaxon",
   "Hold at the wheel to sound the horn; outside a vehicle the key keeps its usual action. E by default.": "Maintenez au volant pour klaxonner ; hors d’un véhicule, la touche garde son action habituelle. E par défaut.",
   "Radio / Vehicle Menu": "Radio / Menu du véhicule",
