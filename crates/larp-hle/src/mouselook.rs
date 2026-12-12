@@ -422,9 +422,9 @@ pub fn captured() -> bool {
     CAPTURED.load(Ordering::Relaxed)
 }
 
-/// Captures the mouse (`on`) for the look in `hwnd`, or lets it go: held in
-/// the client area while captured. Called every poll; the counts gathered
-/// while not captured are dropped.
+/// Captures the mouse (`on`) for the look in `hwnd`, or lets it go: held at
+/// the client area's centre while captured ([`look_clip`]). Called every
+/// poll; the counts gathered while not captured are dropped.
 pub fn set_captured(hwnd: *mut std::ffi::c_void, on: bool) {
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
@@ -450,9 +450,23 @@ pub fn set_captured(hwnd: *mut std::ffi::c_void, on: bool) {
         if ClientToScreen(hwnd, &mut tl) == 0 || ClientToScreen(hwnd, &mut br) == 0 || br.x - tl.x <= 4 || br.y - tl.y <= 4 {
             return;
         }
-        let clip = RECT { left: tl.x + 1, top: tl.y + 1, right: br.x - 1, bottom: br.y - 1 };
+        let [left, top, right, bottom] = look_clip(tl.x, tl.y, br.x, br.y);
+        let clip = RECT { left, top, right, bottom };
         ClipCursor(&clip);
     }
+}
+
+/// Where the cursor is held while the look has the mouse: the one pixel at
+/// the centre of the client area (`left`, `top`, `right`, `bottom` on the
+/// screen). The look reads raw counts, so the cursor need not move at all.
+/// Free inside the client area it drifts to the monitor's edges in a
+/// borderless window, and there it reaches the strip an auto-hidden taskbar
+/// keeps at the bottom: the taskbar slides up over the game and takes the
+/// focus, and the player stops mid-fight.
+fn look_clip(left: i32, top: i32, right: i32, bottom: i32) -> [i32; 4] {
+    let x = left + (right - left) / 2;
+    let y = top + (bottom - top) / 2;
+    [x, y, x + 1, y + 1]
 }
 
 fn raw_thread_enabled() -> bool {
@@ -1646,7 +1660,16 @@ unsafe fn install_menus(base: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{AtomicPair, rect_inside, share_latched};
+    use super::{AtomicPair, look_clip, rect_inside, share_latched};
+
+    #[test]
+    fn look_clip_holds_the_cursor_at_the_client_centre() {
+        // A borderless window over a 2560x1440 monitor: nowhere near the
+        // auto-hidden taskbar's strip at the bottom.
+        assert_eq!(look_clip(0, 0, 2560, 1440), [1280, 720, 1281, 721]);
+        // A framed window's client area on a second monitor.
+        assert_eq!(look_clip(2568, 31, 4488, 1111), [3528, 571, 3529, 572]);
+    }
 
     #[test]
     fn rect_inside_clips_partially_scrolled_rows_with_slack() {
