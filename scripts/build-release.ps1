@@ -41,6 +41,17 @@ if ($Help) {
     return
 }
 
+# PowerShell 7 binds a $null argument to an empty string, so SetEnvironmentVariable
+# would leave a variable set to "" instead of removing it. Cargo rejects an empty
+# CARGO_PROFILE_RELEASE_CODEGEN_UNITS, so remove the variable explicitly.
+function Set-ProcessEnvironmentVariable([string]$Name, $Value) {
+    if ($null -eq $Value) {
+        Remove-Item -LiteralPath "Env:$Name" -ErrorAction SilentlyContinue
+    } else {
+        [Environment]::SetEnvironmentVariable($Name, [string]$Value, 'Process')
+    }
+}
+
 function Find-Dxc {
     if ($env:DXC) {
         $command = Get-Command -Name $env:DXC -CommandType Application -ErrorAction SilentlyContinue |
@@ -115,21 +126,21 @@ function Get-LauncherVersion([string]$Path) {
 # Runs a native command in a folder with extra environment variables, restoring them after.
 function Invoke-Build([string]$Dir, [hashtable]$Env, [scriptblock]$Command) {
     $previous = @{}
-    foreach ($name in $Env.Keys) {
-        $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-        [Environment]::SetEnvironmentVariable($name, $Env[$name], 'Process')
-    }
     Push-Location -LiteralPath $Dir
-    # cargo and pnpm report progress on stderr; with output redirected, Windows PowerShell
-    # turns each line into an error record, so failure is judged by the exit code alone.
-    $ErrorActionPreference = 'Continue'
     try {
+        foreach ($name in $Env.Keys) {
+            $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+            Set-ProcessEnvironmentVariable $name $Env[$name]
+        }
+        # Windows PowerShell turns redirected cargo and pnpm progress on
+        # stderr into error records. Judge the native command by its exit code.
+        $ErrorActionPreference = 'Continue'
         & $Command
         if ($LASTEXITCODE -ne 0) { throw "Build step in '$Dir' failed with exit code $LASTEXITCODE." }
     } finally {
         Pop-Location
         foreach ($name in $previous.Keys) {
-            [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process')
+            Set-ProcessEnvironmentVariable $name $previous[$name]
         }
     }
 }
@@ -159,14 +170,18 @@ $version = Get-LauncherVersion (Join-Path $launcherDir 'src-tauri\Cargo.toml')
 $versions = [ordered]@{
     'launcher/src-tauri/Cargo.toml' = $version
     'launcher/src-tauri/Cargo.lock' = Get-LauncherVersion (Join-Path $launcherDir 'src-tauri\Cargo.lock')
-    'launcher/src-tauri/tauri.conf.json' = (Get-Content -Raw (Join-Path $launcherDir 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
-    'launcher/package.json' = (Get-Content -Raw (Join-Path $launcherDir 'package.json') | ConvertFrom-Json).version
-    'CHANGELOG.md' = ([regex]::Match((Get-Content -Raw (Join-Path $repo 'CHANGELOG.md')), '(?m)^## (\d\S*)')).Groups[1].Value
+    'launcher/src-tauri/tauri.conf.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'src-tauri\tauri.conf.json') | ConvertFrom-Json).version
+    'launcher/package.json' = (Get-Content -Raw -LiteralPath (Join-Path $launcherDir 'package.json') | ConvertFrom-Json).version
+    'CHANGELOG.md' = ([regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $repo 'CHANGELOG.md')), '(?m)^## (\d\S*)')).Groups[1].Value
 }
 $mismatches = @($versions.Values | Where-Object { $_ -isnot [string] -or $_ -cne $version })
 if ($version -notmatch '^\d+\.\d+\.\d+$' -or $mismatches.Count) {
     throw "Versions disagree: $(($versions.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')."
 }
+
+# Resolve the installer tool before the long build: a missing NSIS should fail now,
+# not after the fat-LTO link and shader pass (the pnpm check below does the same).
+$makensis = if (-not $SkipInstaller) { Find-Makensis } else { $null }
 
 $exe = Join-Path $TargetDir "$targetTriple\release\vodka.exe"
 $launcherExe = Join-Path $launcherTargetDir 'release\larp-launcher.exe'
@@ -246,17 +261,17 @@ if (($CnfRevision -or $launcherText -cmatch 'VODKA-UPDATE:\d+\.\d+\.\d+-cnf\.') 
 # build.rs writes shader output below the checkout, independent of CARGO_TARGET_DIR.
 $shaderSource = Join-Path $repo 'shaders\replace'
 $shaderOutput = Join-Path $repo 'target\shader-replace'
-# Exclude shaders listed in RETIRED (crates/larp-gpu/src/shader_replace.rs) so clean installs
-# do not ship unused graphics-stage replacements or log "is retired" lines on boot (#227).
-$shaderReplaceRs = Get-Content -Raw (Join-Path $repo 'crates\larp-gpu\src\shader_replace.rs')
+# Exclude shaders listed in RETIRED (crates/larp-gpu/src/retired_shaders.rs) so clean installs
+# do not ship retired replacements or log "is retired" lines on boot (#227).
+$shaderReplaceRs = Get-Content -Raw -LiteralPath (Join-Path $repo 'crates\larp-gpu\src\retired_shaders.rs')
 # Fail closed if the Rust format changes, even if some entries still look valid.
 $retiredBlocks = [regex]::Matches(($shaderReplaceRs -replace '(?m)//.*$', ''),
     '(?ms)^[ \t]*const RETIRED:\s*&\[&str\]\s*=\s*&\[(.*?)\];')
-if ($retiredBlocks.Count -ne 1) { throw 'Expected one RETIRED shader list in shader_replace.rs.' }
+if ($retiredBlocks.Count -ne 1) { throw 'Expected one RETIRED shader list in retired_shaders.rs.' }
 $retiredBlock = $retiredBlocks[0].Groups[1].Value.Trim() -replace ',$', ''
 $retiredShaders = foreach ($entry in $retiredBlock.Split(',')) {
     if ($entry.Trim() -cnotmatch '^"([0-9a-f]{16}\.(?:compute|pixel|vertex|mesh))"$') {
-        throw "Invalid or empty RETIRED shader entry in shader_replace.rs: '$entry'."
+        throw "Invalid or empty RETIRED shader entry in retired_shaders.rs: '$entry'."
     }
     $Matches[1]
 }
@@ -272,12 +287,7 @@ $sources = @(Get-ChildItem -LiteralPath $shaderSource -File |
     })
 if (-not ($sources | Where-Object Extension -EQ '.hlsl')) { throw 'No replacement shader sources found.' }
 
-$shaderFiles = foreach ($source in $sources) {
-    $name = if ($source.Extension -eq '.hlsl') {
-        [IO.Path]::ChangeExtension($source.Name, '.dxil')
-    } else {
-        $source.Name
-    }
+function Get-ShaderOutput([IO.FileInfo]$source, [string]$name) {
     $path = Join-Path $shaderOutput $name
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing shader output '$path'." }
     $output = Get-Item -LiteralPath $path
@@ -292,6 +302,26 @@ $shaderFiles = foreach ($source in $sources) {
     $output
 }
 
+# Only this compute shader has an unoptimized Blackwell variant. Keep the
+# relative paths explicit so an old or unrelated output cannot enter the ZIP.
+$shadowName = '191ecaed66eea3b1.compute.dxil'
+$shaderFiles = [ordered]@{}
+foreach ($source in $sources) {
+    $name = if ($source.Extension -eq '.hlsl') {
+        [IO.Path]::ChangeExtension($source.Name, '.dxil')
+    } else {
+        $source.Name
+    }
+    $shaderFiles[$name] = Get-ShaderOutput $source $name
+    if ($name -eq $shadowName) {
+        $odName = "nvidia-od/$shadowName"
+        $od = Get-ShaderOutput $source $odName
+        if ((Get-FileHash -LiteralPath $od.FullName).Hash -eq (Get-FileHash -LiteralPath $shaderFiles[$name].FullName).Hash) {
+            throw "Blackwell shader '$odName' is identical to the optimized shader. Rebuild before packaging."
+        }
+        $shaderFiles[$odName] = $od
+    }
+}
 
 $package = 'vodka-win64'
 $zipName = "$package.zip"
@@ -305,15 +335,19 @@ $release = Join-Path $dist $package
 $stage = Join-Path $dist ('.release-' + [guid]::NewGuid().ToString('N') + '.part')
 $payload = Join-Path $stage $package
 $backup = Join-Path $stage 'previous'
-$makensis = if (-not $SkipInstaller) { Find-Makensis } else { $null }
 
 $rootFiles = @('vodka.exe', 'vodka-launcher.exe', 'LICENSE', 'README.md', 'CHANGELOG.md')
 $subfolders = @{
+    'linux' = '^((setup|run|common)\.sh|README\.md)$'
     'scripts' = '^get-runtimes\.ps1$'
     'licenses' = '^(D3D12MA-(LICENSE|NOTICES)|VI-Ultrawide-CREDITS)\.txt$'
     'shader-replace' = '^[0-9a-f]{16}\.(compute|pixel|vertex|mesh)\.(dxil|views|interface)$'
 }
 $copies = [ordered]@{
+    'linux/run.sh' = 'linux\run.sh'
+    'linux/setup.sh' = 'linux\setup.sh'
+    'linux/common.sh' = 'linux\common.sh'
+    'linux/README.md' = 'linux\README.md'
     'LICENSE' = 'LICENSE'
     'README.md' = 'README.md'
     'CHANGELOG.md' = 'CHANGELOG.md'
@@ -336,6 +370,16 @@ if (Test-Path -LiteralPath $release) {
         }
         if ($item.PSIsContainer -and $subfolders.ContainsKey($item.Name)) {
             foreach ($file in Get-ChildItem -LiteralPath $item.FullName -Force) {
+                if ($item.Name -eq 'shader-replace' -and $file.PSIsContainer -and $file.Name -eq 'nvidia-od' -and
+                    -not ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    foreach ($od in Get-ChildItem -LiteralPath $file.FullName -Force) {
+                        if ($od.PSIsContainer -or ($od.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                            $od.Name -ne $shadowName) {
+                            throw "Move '$($od.FullName)' out of the release folder before rebuilding."
+                        }
+                    }
+                    continue
+                }
                 if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                     $file.Name -notmatch $subfolders[$item.Name]) {
                     throw "Move '$($file.FullName)' out of the release folder before rebuilding."
@@ -357,15 +401,18 @@ try {
     foreach ($name in $copies.Keys) {
         Copy-Item -LiteralPath (Join-Path $repo $copies[$name]) -Destination (Join-Path $payload $name)
     }
-    foreach ($shader in $shaderFiles) {
-        Copy-Item -LiteralPath $shader.FullName -Destination (Join-Path $payload 'shader-replace')
+    if ($shaderFiles.Contains("nvidia-od/$shadowName")) {
+        New-Item -ItemType Directory -Path (Join-Path $payload 'shader-replace\nvidia-od') | Out-Null
+    }
+    foreach ($name in $shaderFiles.Keys) {
+        Copy-Item -LiteralPath $shaderFiles[$name].FullName -Destination (Join-Path $payload "shader-replace/$name")
     }
 
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = Join-Path $stage $zipName
     $entryNames = @('vodka.exe', 'vodka-launcher.exe') + @($copies.Keys) +
-        @($shaderFiles | ForEach-Object { "shader-replace/$($_.Name)" })
+        @($shaderFiles.Keys | ForEach-Object { "shader-replace/$_" })
     $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($entryName in $entryNames) {
@@ -411,6 +458,9 @@ try {
             }
             'Delete "$INSTDIR\' + $entryName.Replace('/', '\') + '"'
         }
+        if ($shaderFiles.Contains("nvidia-od/$shadowName")) {
+            $deletes += 'RMDir "$INSTDIR\shader-replace\nvidia-od"'
+        }
         Set-Content -LiteralPath $uninstallFiles -Value $deletes -Encoding ascii
         Invoke-Build $repo @{} {
             & $makensis /V2 "/DVERSION=$version" "/DPAYLOAD=$payload" "/DICON=$icon" "/DOUTFILE=$setup" "/DUNINSTALL_FILES=$uninstallFiles" $nsi
@@ -453,4 +503,4 @@ try {
 }
 
 $installerNote = if ($makensis) { ", $(Join-Path $dist $setupName)" } else { '' }
-Write-Host "Wrote $(Join-Path $dist $zipName)$installerNote and SHA256SUMS.txt: v$updateVersion, build $buildId ($(@($shaderFiles).Count) shader files)."
+Write-Host "Wrote $(Join-Path $dist $zipName)$installerNote and SHA256SUMS.txt: v$updateVersion, build $buildId ($($shaderFiles.Count) shader files)."
