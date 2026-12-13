@@ -33,7 +33,7 @@ use crate::vehicle::{AutoCenterMode, Seat};
 pub(super) static MENU_OPEN: AtomicBool = AtomicBool::new(false);
 /// `Ctrl+F5` toggles Force On-Foot Mode live (disables vehicle/aircraft overrides).
 static FORCE_ON_FOOT_MODE: AtomicBool = AtomicBool::new(false);
-/// `F6` toggles manual cursor unlock so the player can free the mouse anytime.
+/// `Ctrl+F6` toggles manual cursor unlock so the player can free the mouse anytime.
 static USER_UNLOCKED: AtomicBool = AtomicBool::new(false);
 /// True while `F10 -> Controls` is listening for the next key or Mouse1..Mouse5 click.
 static REBIND_CAPTURING: AtomicBool = AtomicBool::new(false);
@@ -267,18 +267,45 @@ pub(crate) fn force_on_foot_mode() -> bool {
     FORCE_ON_FOOT_MODE.load(Relaxed)
 }
 
-fn toggle_on_foot(mode: &AtomicBool, ctrl_state: i16) -> Option<bool> {
-    // GetKeyState reports a held modifier in the high bit, not the toggle bit.
-    (ctrl_state < 0).then(|| !mode.fetch_xor(true, std::sync::atomic::Ordering::SeqCst))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlMode {
+    OnFoot,
+    Cursor,
 }
 
-fn mode_notice(forced: bool, german: bool) -> larp_gpu::overlay::Panel {
+fn toggle_control_mode(
+    key: usize, ctrl_state: i16, on_foot: &AtomicBool, cursor_free: &AtomicBool,
+) -> Option<(ControlMode, bool)> {
+    // GetKeyState reports a held modifier in the high bit, not the toggle bit.
+    if ctrl_state >= 0 {
+        return None;
+    }
+    let (mode, flag) = match key {
+        0x74 => (ControlMode::OnFoot, on_foot),
+        0x75 => (ControlMode::Cursor, cursor_free),
+        _ => return None,
+    };
+    Some((mode, !flag.fetch_xor(true, std::sync::atomic::Ordering::SeqCst)))
+}
+
+fn mode_notice(mode: ControlMode, active: bool, german: bool) -> larp_gpu::overlay::Panel {
     use larp_gpu::overlay::{Band, Panel, Row, Span, Tone};
 
-    let (label, shortcut, status) = if german {
-        ("Tastatur", "Strg + F5", if forced { "Nur zu Fuß" } else { "Zu Fuß und im Fahrzeug" })
-    } else {
-        ("Keyboard", "Ctrl + F5", if forced { "On foot only" } else { "On foot and in vehicles" })
+    let (label, shortcut, status) = match (mode, german) {
+        (ControlMode::OnFoot, true) =>
+            ("Tastatur", "Strg + F5", if active { "Nur zu Fuß" } else { "Zu Fuß und im Fahrzeug" }),
+        (ControlMode::OnFoot, false) =>
+            ("Keyboard", "Ctrl + F5", if active { "On foot only" } else { "On foot and in vehicles" }),
+        (ControlMode::Cursor, true) =>
+            ("Maus", "Strg + F6", if active { "Mauszeiger freigegeben" } else { "Kamerasteuerung aktiviert" }),
+        (ControlMode::Cursor, false) =>
+            ("Mouse", "Ctrl + F6", if active { "Cursor released" } else { "Camera control enabled" }),
+    };
+    let tone = match (mode, active) {
+        (ControlMode::Cursor, true) => Tone::Rgb([0xfb, 0x92, 0x3c]),
+        (ControlMode::Cursor, false) => Tone::Rgb([0x4a, 0xde, 0x80]),
+        (ControlMode::OnFoot, true) => Tone::Later,
+        (ControlMode::OnFoot, false) => Tone::Now,
     };
     let columns = 2 * status.chars().count() as u16;
     Panel {
@@ -296,7 +323,7 @@ fn mode_notice(forced: bool, german: bool) -> larp_gpu::overlay::Panel {
                 spans: vec![Span {
                     column: 0,
                     text: status.into(),
-                    tone: if forced { Tone::Later } else { Tone::Now },
+                    tone,
                 }],
             },
         ],
@@ -482,7 +509,7 @@ const DEFAULT_AIM_SENSITIVITY: f32 = 0.0015;
 const DEFAULT_BINDINGS_INI: &str = "\
 # Save to reload bindings while playing, or use F10 -> Controls.
 # Restart to change Enabled, NativeAim, MenuMouse or prompt icons.
-# Live hotkeys: Ctrl+F5 = on-foot mode, F6 = cursor lock, F8 = auto-center, [/] = AimSensitivity
+# Live hotkeys: Ctrl+F5 = on-foot mode, Ctrl+F6 = cursor lock, F8 = auto-center, [/] = AimSensitivity
 Sensitivity = 0.135
 NativeAim = 1
 AimSensitivity = 0.0015
@@ -1925,7 +1952,7 @@ pub(crate) fn reset_defaults() -> Result<PathBuf, String> {
     save_edit(|_| Ok(DEFAULT_BINDINGS_INI.to_owned()))
 }
 
-/// The cursor is hidden: mouse and keyboard on, F10 closed, not unlocked via F6,
+/// The cursor is hidden: mouse and keyboard on, F10 closed, not unlocked via Ctrl+F6,
 /// and the cursor held at the window's centre for the look.
 pub(crate) fn hides_cursor() -> bool {
     enabled()
@@ -2566,7 +2593,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
     let rs_mouse_held = ui == UiMode::None && manual_stick_held(b, unlocked, held);
 
     // The title's look takes the mouse 1:1 in the world; on its menus (or when
-    // unlocked with F6) the cursor is free. On the weapon wheel (`Tab`), while
+    // unlocked with Ctrl+F6) the cursor is free. On the weapon wheel (`Tab`), while
     // holding `RightStickMouse` (`Alt`), or during a locked-camera minigame
     // (hotwiring / lockpicking / fishing), the mouse drives a positional 360°
     // virtual right stick that holds its exact angle steady when you stop moving.
@@ -2625,7 +2652,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
         };
         m.update_positional_stick(delta, b.sensitivity);
     } else if unlocked || (crate::mouselook::installed() && !crate::mouselook::captured()) {
-        // A menu or F6 unlock: the cursor is the title's and the player's, not the look's.
+        // A menu or Ctrl+F6 unlock: the cursor is the title's and the player's, not the look's.
         *m = Mouse { window: hwnd as usize, ..Default::default() };
     } else if elapsed >= Duration::from_millis(8) {
         m.pos_stick = [0.0; 2];
@@ -2996,28 +3023,34 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
             let is_repeat = (lparam & (1 << 30)) != 0;
             if !is_repeat && !MENU_OPEN.load(Relaxed) {
                 match wparam {
-                    0x74 /* VK_F5 */ => {
+                    0x74 | 0x75 /* F5 or F6 */ => {
                         // SAFETY: query either Ctrl key at the time of this queued keydown.
                         let ctrl = unsafe { GetKeyState(i32::from(VK_CONTROL)) };
-                        if let Some(active) = toggle_on_foot(&FORCE_ON_FOOT_MODE, ctrl) {
+                        if let Some((mode, active)) =
+                            toggle_control_mode(wparam, ctrl, &FORCE_ON_FOOT_MODE, &USER_UNLOCKED)
+                        {
+                            match mode {
+                                ControlMode::OnFoot => {
+                                    tracing::info!(active, "mouse and keyboard: force on-foot mode toggled (Ctrl+F5)");
+                                }
+                                ControlMode::Cursor => {
+                                    // Release immediately. On return the normal poll captures
+                                    // the mouse once the game owns the camera again.
+                                    if active {
+                                        crate::mouselook::set_captured(hwnd, false);
+                                        // SAFETY: a system cursor on the window's thread.
+                                        unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
+                                    }
+                                    tracing::info!(unlocked = active, "mouse and keyboard: cursor lock toggled (Ctrl+F6)");
+                                }
+                            }
                             let mut locale = [0u16; 85];
                             let len = crate::modules::kernel::GetUserDefaultLocaleName(
                                 locale.as_mut_ptr(), locale.len() as i32,
                             );
                             let german = len > 2 && String::from_utf16_lossy(&locale[..2]).eq_ignore_ascii_case("de");
-                            larp_gpu::overlay::show_notice(mode_notice(active, german));
-                            tracing::info!(active, "mouse and keyboard: force on-foot mode toggled (Ctrl+F5)");
+                            larp_gpu::overlay::show_notice(mode_notice(mode, active, german));
                         }
-                    }
-                    0x75 /* VK_F6 */ => {
-                        let unlocked = !USER_UNLOCKED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
-                        if unlocked {
-                            crate::mouselook::set_captured(hwnd, false);
-                            // Show the arrow immediately without waiting for the next WM_SETCURSOR.
-                            // SAFETY: plain Win32 call on the window's thread; a system cursor.
-                            unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
-                        }
-                        tracing::info!(unlocked, "mouse and keyboard: cursor lock toggled (F6)");
                     }
                     0x77 /* VK_F8 */ if crate::vehicle::auto_center_hook_active() => {
                         let next = crate::vehicle::cycle_auto_center();
@@ -3618,7 +3651,12 @@ mod tests {
             (0, None, true),
             (held | 1, Some(false), false),
         ] {
-            assert_eq!(toggle_on_foot(&mode, ctrl), change);
+            let cursor = AtomicBool::new(false);
+            assert_eq!(
+                toggle_control_mode(0x74, ctrl, &mode, &cursor),
+                change.map(|active| (ControlMode::OnFoot, active)),
+            );
+            assert!(!cursor.load(Relaxed));
             assert_eq!(mode.load(Relaxed), forced);
             let seat = control_seat(Seat::Driver, b.vehicle.keyboard_driving, mode.load(Relaxed), StickContext::Idle);
             let triggers = |key| {
@@ -3637,10 +3675,52 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_f6_only_toggles_cursor_capture_and_never_switches_driving_mode() {
+        let foot = AtomicBool::new(false);
+        let cursor = AtomicBool::new(false);
+        let toggle = |key, ctrl| toggle_control_mode(key, ctrl, &foot, &cursor);
+        for ctrl in [0, 1] {
+            assert_eq!(toggle(0x75, ctrl), None);
+            assert!(!cursor.load(Relaxed));
+        }
+        assert_eq!(toggle(0x75, i16::MIN), Some((ControlMode::Cursor, true)));
+        assert!(!foot.load(Relaxed));
+        assert_eq!(toggle(0x75, 0), None);
+        assert!(cursor.load(Relaxed));
+        assert_eq!(toggle(0x74, i16::MIN), Some((ControlMode::OnFoot, true)));
+        assert!(cursor.load(Relaxed));
+        assert_eq!(toggle(0x75, i16::MIN | 1), Some((ControlMode::Cursor, false)));
+        assert!(!cursor.load(Relaxed));
+        assert!(foot.load(Relaxed));
+        assert_eq!(toggle(0x76, i16::MIN), None);
+    }
+
+    #[test]
+    fn cursor_notices_match_the_shortcut_and_capture_state() {
+        use larp_gpu::overlay::Tone;
+        for (german, shortcut, free, captured) in [
+            (true, "Strg + F6", "Mauszeiger freigegeben", "Kamerasteuerung aktiviert"),
+            (false, "Ctrl + F6", "Cursor released", "Camera control enabled"),
+        ] {
+            for (active, message, rgb) in [(true, free, [0xfb, 0x92, 0x3c]), (false, captured, [0x4a, 0xde, 0x80])] {
+                let panel = mode_notice(ControlMode::Cursor, active, german);
+                let header = &panel.rows[0].spans;
+                assert_eq!(header[1].text, shortcut);
+                assert!(header[0].text.len() < header[1].column as usize);
+                assert_eq!(header[1].column as usize + shortcut.len(), panel.columns as usize);
+                let status = &panel.rows[1].spans[0];
+                assert_eq!(status.text, message);
+                assert_eq!(status.tone, Tone::Rgb(rgb));
+                assert_eq!(message.chars().count() * 2, panel.columns as usize);
+            }
+        }
+    }
+
+    #[test]
     fn mode_notices_fit_both_languages_and_show_the_shortcut() {
         for german in [true, false] {
             for forced in [true, false] {
-                let panel = mode_notice(forced, german);
+                let panel = mode_notice(ControlMode::OnFoot, forced, german);
                 let header = &panel.rows[0].spans;
                 assert_eq!(header[1].text, if german { "Strg + F5" } else { "Ctrl + F5" });
                 assert!(header[0].text.len() < header[1].column as usize);

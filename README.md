@@ -156,7 +156,7 @@ Use the top row of number keys. Release the number to keep that pressure, then r
 
 **Aircraft** — With keyboard driving enabled, pilots use **W/S** for throttle, **Shift/Ctrl** for pitch, **Q/E** for yaw and **G** for landing gear. Throttle follows the forward and back bindings. Choose two non-conflicting pitch keys under **Vehicles & Aircraft** to keep those keys on throttle. If either direction has no usable key, forward and back control pitch instead.
 
-- **Live hotkeys:** `Ctrl+F5` Force On-Foot toggle (a three-second notice confirms the mode) · `F6` cursor lock/unlock · `F7` First-Person View · `F8` cycle vehicle camera auto-center (`auto` 1.5 s / `off` / `on`) · `[` / `]` live AimSensitivity · `F9` performance HUD · `F10` settings & live Controls · `Alt+Enter` borderless fullscreen toggle.
+- **Live hotkeys:** `Ctrl+F5` toggle on-foot mode · `Ctrl+F6` release the cursor or restore camera control (both shortcuts show a three-second notice) · `F7` First-Person View · `F8` cycle vehicle camera auto-center (`auto` 1.5 s / `off` / `on`) · `[` / `]` live AimSensitivity · `F9` performance HUD · `F10` settings & live Controls · `Alt+Enter` borderless fullscreen toggle.
 
 ### Post-Processing & Screen Effects
 

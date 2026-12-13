@@ -383,7 +383,7 @@ export default {
   "Enable if you own this edition.": "如果你擁有此版本，請開啟。",
   "Enable if you own this pack.": "如果你擁有此內容包，請開啟。",
   "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.": "在 RTX 20、30 和 40 系列顯示卡上啟用 DLSS 影格生成。",
-  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.": "支援滑鼠懸停選擇、左/右鍵點選、滾輪捲動和拖曳地圖。",
+  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.": "支援滑鼠懸停選擇、左/右鍵點選、滾輪捲動和拖曳地圖。遊戲中按 Ctrl+F6 可釋放滑鼠游標或恢復鏡頭控制。",
   "Engine & Performance Tuning": "引擎與效能調優",
   "Enter / Exit Vehicle": "進入 / 離開載具",
   "Enter a valid number for {0}.": "請輸入有效的{0}數值。",

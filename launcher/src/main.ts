@@ -2288,7 +2288,7 @@ function renderKeybindsTab(): string {
           'Swaps vertical up and down look direction for 1:1 mouse aim.')}
 
         ${renderBindingSwitch('menuMouse', 'Menu & Map Mouse Cursor',
-          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.')}
+          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.')}
 
         <div class="setting-row">
           <div class="setting-info">

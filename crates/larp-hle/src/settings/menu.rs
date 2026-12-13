@@ -825,7 +825,7 @@ fn show_controls(s: &State) {
     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
         format!("Default: {}. Applies immediately and saves to bindings.ini.", mnk::CONTROLS[i].default_text)
     } else {
-        "Applies immediately and saves to bindings.ini. Hotkeys: Ctrl+F5 on-foot, F6 cursor, F8 auto-center, [/] sens.".to_owned()
+        "Applies immediately and saves to bindings.ini. Hotkeys: Ctrl+F5 on-foot, Ctrl+F6 cursor, F8 auto-center, [/] sens.".to_owned()
     };
     let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
     effect.resize(EFFECT_ROWS, String::new());

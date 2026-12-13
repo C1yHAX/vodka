@@ -343,7 +343,7 @@ export default {
   "Enable if you own this edition.": "Bu sürüme sahipseniz açın.",
   "Enable if you own this pack.": "Bu pakete sahipseniz açın.",
   "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.": "RTX 20, 30 ve 40 serisi kartlarda DLSS ile kare oluşturmayı etkinleştirir.",
-  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.": "Fareyle üzerine gelerek seçim yapmayı, sol ve sağ tıklamayı, tekerlekle kaydırmayı ve haritayı sürüklemeyi sağlar.",
+  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.": "Fareyle üzerine gelerek seçim yapmayı, sol ve sağ tıklamayı, tekerlekle kaydırmayı ve haritayı sürüklemeyi sağlar. Oyun sırasında Ctrl+F6 imleci serbest bırakır veya kamera kontrolünü geri getirir.",
   "Engine & Performance Tuning": "Oyun motoru ve performans ayarları",
   "Enter / Exit Vehicle": "Araca bin / Araçtan in",
   "Enter a valid number for {0}.": "{0} için geçerli bir sayı girin.",

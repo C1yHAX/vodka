@@ -378,7 +378,7 @@ export default {
   "Enable if you own this edition.": "이 에디션을 보유하고 있다면 켜세요.",
   "Enable if you own this pack.": "이 팩을 보유하고 있다면 켜세요.",
   "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.": "RTX 20, 30, 40 시리즈 그래픽 카드에서 DLSS 프레임 생성을 사용할 수 있게 합니다.",
-  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.": "마우스로 항목 선택, 좌/우클릭, 휠 스크롤, 지도 드래그를 사용합니다.",
+  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.": "마우스로 항목 선택, 좌/우클릭, 휠 스크롤, 지도 드래그를 사용합니다. 게임 중 Ctrl+F6을 누르면 마우스 커서를 해제하거나 카메라 조작을 다시 활성화합니다.",
   "Engine & Performance Tuning": "엔진 및 성능 튜닝",
   "Enter / Exit Vehicle": "차량 탑승 / 하차",
   "Enter a valid number for {0}.": "{0}에 올바른 숫자를 입력하세요.",

@@ -368,7 +368,7 @@ export default {
   "Enable if you own this edition.": "Aktivieren, wenn du diese Edition besitzt.",
   "Enable if you own this pack.": "Aktivieren, wenn du dieses Paket besitzt.",
   "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.": "Schaltet DLSS Frame Generation auf Karten der RTX-Serien 20, 30 und 40 frei.",
-  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.": "Wähle Einträge mit dem Mauszeiger aus, klicke links oder rechts, scrolle mit dem Mausrad und ziehe die Karte mit der Maus.",
+  "Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.": "Wähle Einträge mit dem Mauszeiger aus, klicke links oder rechts, scrolle mit dem Mausrad und ziehe die Karte mit der Maus. Im Spiel gibst du mit Strg+F6 den Mauszeiger frei. Drücke die Kombination erneut, um die Kamera wieder zu steuern.",
   "Engine & Performance Tuning": "Engine & Leistung optimieren",
   "Enter / Exit Vehicle": "Einsteigen / Aussteigen",
   "Enter a valid number for {0}.": "Gib eine gültige Zahl für {0} ein.",
