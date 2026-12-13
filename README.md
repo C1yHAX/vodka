@@ -35,6 +35,30 @@ If the mouse pointer stays visible while you use a controller, try setting `LARP
 
 Keep `vodka-launcher.exe` beside `vodka.exe`. Open the launcher, choose your game folder and install any missing files under **Runtimes**. Set graphics options on **Play** and remap keys in **Settings → Controls**. Changes save automatically. The launcher requires Microsoft Edge WebView2.
 
+#### CPU-Kerne und Render-Threads
+
+Für die CNF-Konfiguration empfehlen wir, **8 Render-Threads** mit **`LARP_CORES=free`** zu testen. Der Launcher legt die Anzahl der Render-Threads fest. Mit `free` verteilt Windows diese Threads auf die verfügbaren CPU-Kerne.
+
+1. **Launcher** – Prüfen Sie unter **Einstellungen → Erweitert → DLSS und Leistung → Render-Threads**, ob **8** ausgewählt ist. Schließen Sie anschließend Spiel und Launcher vollständig.
+2. **Windows** – Suchen Sie im Startmenü nach **Umgebungsvariablen für dieses Konto bearbeiten**. Wählen Sie unter **Benutzervariablen** die Option **Neu…**. Falls `LARP_CORES` bereits existiert, notieren Sie den bisherigen Wert und wählen Sie **Bearbeiten…**.
+3. Geben Sie als Namen **`LARP_CORES`** und als Wert **`free`** ein. Bestätigen Sie mit **OK** und starten Sie den Launcher und das Spiel erneut.
+
+**So prüfen Sie die Einstellung** – Wählen Sie im Launcher **Konsole → Protokollordner öffnen**. Suchen Sie in `launcher.log` beim letzten Spielstart nach `LARP_CORES=free` und `recording threads: 8`.
+
+Vergleichen Sie dieselbe Spielszene vor und nach der Änderung. Lief das Spiel vorher flüssiger, stellen Sie den alten Wert wieder her oder löschen Sie den neu angelegten Eintrag. Ohne die Variable verwendet VODKA `fast`. Starten Sie danach Launcher und Spiel neu.
+
+#### CPU cores and rendering threads
+
+For the CNF setup, we recommend trying **8 rendering threads** with **`LARP_CORES=free`**. The launcher sets the number of rendering threads. With `free`, Windows decides which available CPU cores run those threads.
+
+1. **Launcher** – Check that **Settings → Advanced → DLSS and performance → Rendering threads** is set to **8**. Then close the game and exit the launcher completely.
+2. **Windows** – Search the Start menu for **Edit environment variables for your account**. Under **User variables**, select **New…**. If `LARP_CORES` already exists, note its current value and select **Edit…**.
+3. Enter **`LARP_CORES`** as the name and **`free`** as the value. Confirm with **OK**, then reopen the launcher and start the game.
+
+**Check your settings** – In the launcher, select **Console → Open Logs Folder**. In `launcher.log`, look for `LARP_CORES=free` and `recording threads: 8` in the most recent game session.
+
+Compare the same scene before and after the change. If the game ran more smoothly before, restore the previous value or delete the variable you created. VODKA uses `fast` when the variable is absent. Restart the launcher and game after making changes.
+
 ### Command line
 
 Open PowerShell in the extracted folder. This example downloads the Direct3D runtime, DLSS, Streamline, MFG-Unlocker (for RTX 20/30/40 DLSS Frame Generation), FidelityFX, and SDL3. Use `-Components D3D12` for the Direct3D runtime alone. The downloader verifies pinned SHA-256 digests and saves upstream license terms beside them.
