@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL};
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
 use super::menumouse::UiMode;
@@ -31,7 +31,7 @@ use crate::vehicle::{AutoCenterMode, Seat};
 /// The settings menu (F10) takes the input: the mouse rests and the cursor
 /// is left free. Set by the poll (`menu_input`).
 pub(super) static MENU_OPEN: AtomicBool = AtomicBool::new(false);
-/// `F5` toggles Force On-Foot Mode live (disables vehicle/aircraft overrides).
+/// `Ctrl+F5` toggles Force On-Foot Mode live (disables vehicle/aircraft overrides).
 static FORCE_ON_FOOT_MODE: AtomicBool = AtomicBool::new(false);
 /// `F6` toggles manual cursor unlock so the player can free the mouse anytime.
 static USER_UNLOCKED: AtomicBool = AtomicBool::new(false);
@@ -267,6 +267,42 @@ pub(crate) fn force_on_foot_mode() -> bool {
     FORCE_ON_FOOT_MODE.load(Relaxed)
 }
 
+fn toggle_on_foot(mode: &AtomicBool, ctrl_state: i16) -> Option<bool> {
+    // GetKeyState reports a held modifier in the high bit, not the toggle bit.
+    (ctrl_state < 0).then(|| !mode.fetch_xor(true, std::sync::atomic::Ordering::SeqCst))
+}
+
+fn mode_notice(forced: bool, german: bool) -> larp_gpu::overlay::Panel {
+    use larp_gpu::overlay::{Band, Panel, Row, Span, Tone};
+
+    let (label, shortcut, status) = if german {
+        ("Tastatur", "Strg + F5", if forced { "Nur zu Fuß" } else { "Zu Fuß und im Fahrzeug" })
+    } else {
+        ("Keyboard", "Ctrl + F5", if forced { "On foot only" } else { "On foot and in vehicles" })
+    };
+    let columns = 2 * status.chars().count() as u16;
+    Panel {
+        columns,
+        rows: vec![
+            Row {
+                band: Band::Plain,
+                spans: vec![
+                    Span { column: 0, text: label.into(), tone: Tone::Heading },
+                    Span { column: columns - shortcut.len() as u16, text: shortcut.into(), tone: Tone::Text },
+                ],
+            },
+            Row {
+                band: Band::Head,
+                spans: vec![Span {
+                    column: 0,
+                    text: status.into(),
+                    tone: if forced { Tone::Later } else { Tone::Now },
+                }],
+            },
+        ],
+    }
+}
+
 pub(crate) fn user_unlocked() -> bool {
     USER_UNLOCKED.load(Relaxed)
 }
@@ -446,7 +482,7 @@ const DEFAULT_AIM_SENSITIVITY: f32 = 0.0015;
 const DEFAULT_BINDINGS_INI: &str = "\
 # Save to reload bindings while playing, or use F10 -> Controls.
 # Restart to change Enabled, NativeAim, MenuMouse or prompt icons.
-# Live hotkeys: F5 = on-foot mode, F6 = cursor lock, F8 = auto-center, [/] = AimSensitivity
+# Live hotkeys: Ctrl+F5 = on-foot mode, F6 = cursor lock, F8 = auto-center, [/] = AimSensitivity
 Sensitivity = 0.135
 NativeAim = 1
 AimSensitivity = 0.0015
@@ -2635,7 +2671,7 @@ pub(super) fn sample(keys: &[KeyState]) -> Option<Sample> {
         gameplay_controls.layout = crate::native_actions::pad_layout(seat);
     }
     // Select pre-rendered keyboard labels for these routes. Menus, the
-    // quick-nav overlay, aircraft, F5 and physical pads retain their own icons.
+    // quick-nav overlay, aircraft, Ctrl+F5 and physical pads retain their own icons.
     let layout = gameplay_controls.layout;
     use larp_game::prompts::KeyCapLayout;
     let caps = if on_foot && layout != PadLayout::default() {
@@ -2961,8 +2997,17 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
             if !is_repeat && !MENU_OPEN.load(Relaxed) {
                 match wparam {
                     0x74 /* VK_F5 */ => {
-                        let next = !FORCE_ON_FOOT_MODE.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
-                        tracing::info!(active = next, "mouse and keyboard: force on-foot mode toggled (F5)");
+                        // SAFETY: query either Ctrl key at the time of this queued keydown.
+                        let ctrl = unsafe { GetKeyState(i32::from(VK_CONTROL)) };
+                        if let Some(active) = toggle_on_foot(&FORCE_ON_FOOT_MODE, ctrl) {
+                            let mut locale = [0u16; 85];
+                            let len = crate::modules::kernel::GetUserDefaultLocaleName(
+                                locale.as_mut_ptr(), locale.len() as i32,
+                            );
+                            let german = len > 2 && String::from_utf16_lossy(&locale[..2]).eq_ignore_ascii_case("de");
+                            larp_gpu::overlay::show_notice(mode_notice(active, german));
+                            tracing::info!(active, "mouse and keyboard: force on-foot mode toggled (Ctrl+F5)");
+                        }
                     }
                     0x75 /* VK_F6 */ => {
                         let unlocked = !USER_UNLOCKED.fetch_xor(true, std::sync::atomic::Ordering::SeqCst);
@@ -3558,6 +3603,52 @@ mod tests {
         buttons.clear();
         for reader in [AIM_PRESS, PAD_PRESS] {
             assert_eq!(buttons.take(reader, TAP_KEEP_US + 103), 0);
+        }
+    }
+
+    #[test]
+    fn only_ctrl_f5_can_switch_between_driving_and_foot_controls() {
+        let mode = AtomicBool::new(false);
+        let b = parse(DEFAULT_BINDINGS_INI).unwrap();
+        let held = i16::MIN;
+        for (ctrl, change, forced) in [
+            (0, None, false),
+            (1, None, false),
+            (held, Some(true), true),
+            (0, None, true),
+            (held | 1, Some(false), false),
+        ] {
+            assert_eq!(toggle_on_foot(&mode, ctrl), change);
+            assert_eq!(mode.load(Relaxed), forced);
+            let seat = control_seat(Seat::Driver, b.vehicle.keyboard_driving, mode.load(Relaxed), StickContext::Idle);
+            let triggers = |key| {
+                let p = eval_pad(
+                    &b, |vk| vk == key, &[], seat, false, false, UiMode::None,
+                    PadState::default(), 0, [0.0; 2], GameplayControls::default(),
+                );
+                (p.right_trigger, p.left_trigger)
+            };
+            let gas = (1.0, 0.0);
+            let brake = (0.0, 1.0);
+            let idle = (0.0, 0.0);
+            assert_eq!([triggers(b'W'), triggers(b'S'), triggers(1), triggers(2)],
+                if forced { [idle, idle, gas, brake] } else { [gas, brake, idle, idle] });
+        }
+    }
+
+    #[test]
+    fn mode_notices_fit_both_languages_and_show_the_shortcut() {
+        for german in [true, false] {
+            for forced in [true, false] {
+                let panel = mode_notice(forced, german);
+                let header = &panel.rows[0].spans;
+                assert_eq!(header[1].text, if german { "Strg + F5" } else { "Ctrl + F5" });
+                assert!(header[0].text.len() < header[1].column as usize);
+                assert_eq!(header[1].column as usize + header[1].text.len(), panel.columns as usize);
+                let status = &panel.rows[1].spans[0];
+                assert_eq!(status.text.chars().count() * 2, panel.columns as usize);
+                assert_eq!(status.tone, if forced { larp_gpu::overlay::Tone::Later } else { larp_gpu::overlay::Tone::Now });
+            }
         }
     }
 

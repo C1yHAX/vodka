@@ -1020,7 +1020,7 @@ export default {
   "Volumetric full resolution": "Tam çözünürlüklü hacimsel efektler",
   "Volumetric lighting quality": "Hacimsel aydınlatma kalitesi",
   "Volumetrics quality": "Hacimsel efekt kalitesi",
-  "W/S gas and brake, Space for handbrake, boat jump or cinematic Auto Drive. In flight, W/S control throttle, Shift/Ctrl pitch, Q/E yaw and G landing gear. F5 toggles keyboard driving.": "W/S ile gaz ve fren, Space ile arabada el freni, teknede zıplama, sinematik modda otomatik sürüş. Hava araçlarında W/S gaz kolu, Shift/Ctrl burnu aşağı/yukarı, Q/E burnu çevirme, G iniş takımı. Oyun sırasında F5 ile kapatabilirsiniz.",
+  "W/S gas and brake, Space for handbrake, boat jump or cinematic Auto Drive. In flight, W/S control throttle, Shift/Ctrl pitch, Q/E yaw and G landing gear. Ctrl+F5 toggles on-foot mode and shows the active mode.": "W/S ile gaz ve fren, Space ile arabada el freni, teknede zıplama, sinematik modda otomatik sürüş. Hava araçlarında W/S gaz kolu, Shift/Ctrl burnu aşağı/yukarı, Q/E burnu çevirme, G iniş takımı. Ctrl+F5 yaya modunu açıp kapatır ve etkin modu gösterir.",
   "Wait for runtime installation to finish before updating.": "Güncellemeden önce bileşen kurulumunun tamamlanmasını bekleyin.",
   "Walk backward or brake/reverse vehicles.": "Geri yürür, araçta fren yapar veya geri gider.",
   "Walk, run, or accelerate vehicles forward.": "İleri yürür, koşar veya araçta hızlanır.",
