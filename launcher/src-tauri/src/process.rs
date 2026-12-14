@@ -50,6 +50,8 @@ use runtimes::*;
 pub enum Kind {
     Play,
     Shaders,
+    // Internal Play phase. The UI can observe it but cannot start it separately.
+    #[serde(skip_deserializing)]
     Pipelines,
     Profile,
 }

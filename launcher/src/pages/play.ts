@@ -127,6 +127,9 @@ function isPlaying(): boolean {
 }
 
 function playHeading(): [string, string] {
+  if (state.process?.active && state.process.kind === 'pipelines') {
+    return [t('Preparing pipelines'), t('The game starts when preparation finishes.')]
+  }
   if (isPlaying()) return [t('Playing'), t('Changes here apply the next time you start the game. Press F10 in game to change settings now.')]
   if (showFirstRun()) return [t('Set up VODKA'), firstRunSubtitle()]
   if (state.process?.active && state.process.kind === 'shaders') {

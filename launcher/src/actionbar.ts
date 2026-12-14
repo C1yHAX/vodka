@@ -31,7 +31,6 @@ function actionbar(): string {
         <button type="button" data-process="play">${icons.play}<span id="launch-now">${tx('Play now (may stutter)')}</span></button>
         <button type="button" data-action="prepare-play" id="prepare-play">${icons.shaders}${tx('Prepare & play')}</button>
         <button type="button" data-process="shaders">${icons.shaders}${tx('Prepare shaders only')}</button>
-        <button type="button" data-process="pipelines">${icons.shaders}${tx('Prepare pipelines only')}</button>
         <button type="button" data-jump-settings="game">${icons.settings}${tx('Launch options')}</button>
         <button type="button" data-tab="Mods">${icons.mods}${tx('Mods')}</button>
       </div>

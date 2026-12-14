@@ -1381,10 +1381,8 @@ export default {
   "Your settings, saves and shader cache are kept.": "Se conservarán tus ajustes, partidas guardadas y caché de shaders.",
   "{0} {1} + {0} FG 2×": "{0} en {1} + {0} FG 2×",
   "{0} · {1} video memory": "{0} · {1} de memoria de video",
-  "Prepare pipelines only": "Solo preparar pipelines",
   "Prepare Pipelines": "Preparar pipelines",
   "Prepare Pipelines finished": "Preparación de pipelines completada",
   "Preparing pipelines": "Preparando pipelines",
-  "Pipelines{0}": "Pipelines{0}",
-  "Prepare the title's recorded pipelines ahead of play": "Prepara las pipelines registradas del título antes de jugar"
+  "Pipelines{0}": "Pipelines{0}"
 } satisfies Record<string, string>

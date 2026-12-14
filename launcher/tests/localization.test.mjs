@@ -186,6 +186,8 @@ test('the Play page keeps preparation results and cancellation available while t
     assert.equal(html.includes('SETUP'), !state.ready)
     assert.equal(html.includes('QUICK'), state.ready)
     const footer = state.actionbar()
+    assert.doesNotMatch(footer, /data-process="pipelines"/)
+    assert.match(footer, /data-process="shaders"/)
     assert.equal(footer.split('data-action="topbar-launch"').length, 2)
     for (const id of ['shader-progress', 'shader-pct', 'shader-track', 'shader-eta', 'play-after']) {
       assert.equal(footer.split(`id="${id}"`).length, 2, id)

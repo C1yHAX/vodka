@@ -162,19 +162,12 @@ impl Runner {
             // A signal delivery or wait error is a failure even after Stop.
             output.status.cancelled =
                 cancelled && result.as_ref().err().is_none_or(|e| e.is::<Cancelled>());
-            let kept = keeps_printed_message(kind, output.status.cancelled, &output.status.message);
-            let kept_message = output.status.message.clone();
             let message = if output.status.cancelled {
                 if kind == Kind::Play {
                     "Game stopped".into()
                 } else {
                     "Operation canceled".into()
                 }
-            } else if kept {
-                if !result.as_ref().is_ok_and(|report| report.exit.success()) {
-                    output.status.failed = true;
-                }
-                kept_message
             } else {
                 match result {
                     Ok(report)
@@ -287,6 +280,23 @@ impl Runner {
                 if nvidia {
                     ensure_nvprofile(&config.paths.larp_exe, root, output);
                 }
+
+                // Both children share this Play reservation and installation lock.
+                // Never publish an idle event or minimize between the two stages.
+                let prepared = self.before_play(config, || {
+                    let child = planned(ctx, config, root, Kind::Pipelines, false)?;
+                    output.status = Status::starting(Kind::Pipelines);
+                    output.note("Play: preparing recorded pipelines before launch");
+                    let result = self.execute(child, output, false);
+                    output.status = Status::starting(Kind::Play);
+                    result.map(|report| report.exit.success())
+                })?;
+                if let Some(ok) = prepared {
+                    if !ok {
+                        output.note("Pipeline preparation incomplete. Continuing with normal in-game compilation.");
+                    }
+                    output.message(format!("Starting {}", kind.label()));
+                }
             }
             Kind::Shaders | Kind::Pipelines => warn_foreign_shaders(config, root, output),
             Kind::Profile => {}
@@ -318,6 +328,22 @@ impl Runner {
             return Ok(report);
         }
         Ok(report)
+    }
+
+    // A non-zero exit from the optional warm-up is recoverable. A cancellation
+    // or an unconfirmed child exit must never start another process.
+    fn before_play(
+        &self,
+        config: &Config,
+        prepare: impl FnOnce() -> Result<bool>,
+    ) -> Result<Option<bool>> {
+        self.check_cancelled()?;
+        if config.launch.lazy_pipelines || !recorded_pipelines(&config.paths.cache_dir) {
+            return Ok(None);
+        }
+        let success = prepare()?;
+        self.check_cancelled()?;
+        Ok(Some(success))
     }
 
     pub(super) fn should_translate(
@@ -524,4 +550,47 @@ fn terminal_event_precedes_release_even_after_stop() {
         assert_eq!(events[0]["cancelled"], cancelled);
         assert_eq!(events[0]["message"], "finished");
     }
+}
+
+#[test]
+fn play_prepares_once_only_with_recordings_and_without_lazy_compilation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("pipelines");
+    fs::create_dir(&dir).unwrap();
+    let mut config = Config::default();
+    config.paths.cache_dir = tmp.path().to_owned();
+    config.launch.lazy_pipelines = false;
+    let runner = Runner::default();
+    let _operation = runner.reserve(Kind::Play).unwrap();
+    let skip = || -> Result<bool> { panic!("no warm-up expected") };
+    assert_eq!(runner.before_play(&config, skip).unwrap(), None);
+    fs::write(dir.join("created-shaders.bin"), b"VICPSHD1\x01\0\0\0x").unwrap();
+    for invalid in [b"VICPSOS1".as_slice(), b"old format or corrupt data"] {
+        fs::write(dir.join("created-pipelines.bin"), invalid).unwrap();
+        assert_eq!(runner.before_play(&config, skip).unwrap(), None);
+    }
+    fs::write(dir.join("created-pipelines.bin"), b"VICPSOS1\x01\0\0\0x").unwrap();
+    config.launch.lazy_pipelines = true;
+    assert_eq!(runner.before_play(&config, skip).unwrap(), None);
+    config.launch.lazy_pipelines = false;
+    for ok in [true, false] {
+        let mut calls = 0;
+        let result = runner.before_play(&config, || {
+            calls += 1;
+            assert!(runner.reserve(Kind::Play).is_err());
+            Ok(ok)
+        });
+        assert_eq!(result.unwrap(), Some(ok));
+        assert_eq!(calls, 1);
+    }
+    let failure = runner.before_play(&config, || anyhow::bail!("wait failed"));
+    assert!(failure.is_err());
+    let cancelled = runner.before_play(&config, || {
+        runner.stop()?;
+        Ok(false)
+    });
+    assert!(cancelled.unwrap_err().is::<Cancelled>());
+    assert!(runner.before_play(&config, skip).unwrap_err().is::<Cancelled>());
+    assert!(serde_json::from_str::<Kind>(r#""pipelines""#).is_err());
+    assert_eq!(serde_json::to_string(&Kind::Pipelines).unwrap(), r#""pipelines""#);
 }

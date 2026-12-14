@@ -1381,10 +1381,8 @@ export default {
   "Your settings, saves and shader cache are kept.": "Ayarlarınız, oyun kayıtlarınız ve shader önbelleği korunur.",
   "{0} {1} + {0} FG 2×": "{0} {1} + {0} 2× kare oluşturma",
   "{0} · {1} video memory": "{0} · Ekran kartı belleği: {1}",
-  "Prepare pipelines only": "Yalnızca işlem hatlarını hazırla",
   "Prepare Pipelines": "İşlem hatlarını hazırla",
   "Prepare Pipelines finished": "İşlem hattı hazırlığı tamamlandı",
   "Preparing pipelines": "İşlem hatları hazırlanıyor",
-  "Pipelines{0}": "İşlem hatları{0}",
-  "Prepare the title's recorded pipelines ahead of play": "Oynamadan önce başlığın kaydedilmiş işlem hatlarını hazırla"
+  "Pipelines{0}": "İşlem hatları{0}"
 } satisfies Record<string, string>

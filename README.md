@@ -240,9 +240,9 @@ To compare matched runs, use `python scripts/presentmon_stats.py after.csv --bas
 
 ### CNF · Pipelines vorbereiten / Prepare pipelines
 
-**Deutsch** · Wählen Sie im Startmenü des Launchers **Nur Pipelines vorbereiten**, um bereits aufgezeichnete Grafikpipelines vor dem Spielen vorzubereiten. Beim ersten Start ist eventuell noch keine Historie vorhanden. Die Funktion erfordert eine deaktivierte verzögerte Pipeline-Kompilierung. Behalten Sie Ihren Cache beim Wechsel auf 0.7.2. Die CPU übersetzt Shader für das neue Format einmal neu.
+**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Beim ersten Start ohne Aufzeichnungen und bei aktivierter Option **Pipelines bei Bedarf kompilieren** überspringt der Launcher diesen Schritt. Neue Pipelines kann das Spiel weiterhin selbst erstellen. Behalten Sie Ihren Cache beim Wechsel auf 0.7.2.
 
-**English** · Choose **Prepare pipelines only** in the launcher’s Play menu to replay recorded pipelines before starting the game. A new installation may have no recorded history yet. The command requires lazy pipeline compilation to be off. Keep the existing cache when upgrading to 0.7.2. Shader translations rebuild once for the new format.
+**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. The launcher skips this step when there are no recordings or Lazy Pipeline Compilation is enabled. The game can still build new pipelines during play. Keep your cache when upgrading to 0.7.2.
 
 CNF integrates contributions from [#1942](https://github.com/skuza-oss/vodka/pull/1942), [#2023](https://github.com/skuza-oss/vodka/pull/2023), [#1845](https://github.com/skuza-oss/vodka/pull/1845), [#1960](https://github.com/skuza-oss/vodka/pull/1960), [#2050](https://github.com/skuza-oss/vodka/pull/2050), [#2048](https://github.com/skuza-oss/vodka/pull/2048) and [#2098](https://github.com/skuza-oss/vodka/pull/2098).
 

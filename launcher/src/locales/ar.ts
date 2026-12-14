@@ -1381,10 +1381,8 @@ export default {
   "Your settings, saves and shader cache are kept.": "سيُحتفظ بإعداداتك وملفات الحفظ وذاكرة التخزين المؤقت للمظللات.",
   "{0} {1} + {0} FG 2×": "{0} {1} + توليد الإطارات بتقنية {0} 2×",
   "{0} · {1} video memory": "{0} · ذاكرة الفيديو: {1}",
-  "Prepare pipelines only": "تجهيز مسارات الرسم فقط",
   "Prepare Pipelines": "تجهيز مسارات الرسم",
   "Prepare Pipelines finished": "اكتمل تجهيز مسارات الرسم",
   "Preparing pipelines": "جارٍ تجهيز مسارات الرسم",
-  "Pipelines{0}": "مسارات الرسم{0}",
-  "Prepare the title's recorded pipelines ahead of play": "تجهيز مسارات الرسم المسجلة للعنوان قبل اللعب"
+  "Pipelines{0}": "مسارات الرسم{0}"
 } satisfies Record<string, string>

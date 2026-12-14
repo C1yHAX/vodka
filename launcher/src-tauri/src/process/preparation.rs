@@ -1,18 +1,28 @@
 use super::*;
 
-/// Whether a line the child prints is a Prepare Pipelines result the launcher
-/// keeps as the final message (the summary, the refusal, or the error).
+// Only replay a recorded list with shader data. The core validates the
+// individual records and stops at the last complete one on a torn write.
+pub(super) fn recorded_pipelines(cache: &Path) -> bool {
+    let dir = cache.join("pipelines");
+    let recorded = |name: &str, magic: &[u8; 8]| {
+        let path = dir.join(name);
+        let mut header = [0; 8];
+        crate::save_import::data_file(&path)
+            && File::open(path).is_ok_and(|mut file| {
+                file.metadata().is_ok_and(|m| m.len() > 12)
+                    && file.read_exact(&mut header).is_ok()
+                    && &header == magic
+            })
+    };
+    recorded("created-pipelines.bin", b"VICPSOS1")
+        && recorded("created-shaders.bin", b"VICPSHD1")
+}
+
 pub(super) fn pipeline_result_line(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("prepared ")
         || lower.starts_with("prepare pipelines needs")
         || lower.starts_with("error: prepare pipelines")
-}
-
-/// Whether the launcher keeps the printed Prepare Pipelines result as the
-/// final message instead of a generic completion message.
-pub(super) fn keeps_printed_message(kind: Kind, cancelled: bool, message: &str) -> bool {
-    kind == Kind::Pipelines && !cancelled && pipeline_result_line(message)
 }
 
 pub(super) fn progress(text: &str) -> Option<(u64, u64)> {

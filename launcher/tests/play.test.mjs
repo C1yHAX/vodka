@@ -131,6 +131,24 @@ test('cancelling, failure, compatibility, incomplete output and changed paths ne
   }
 })
 
+test('recorded pipelines are a cancellable phase of Play before the game timer starts', () => {
+  const s = fixture()
+  for (const id of ['topbar-launch', 'launch-more', 'prepare-play', 'shader-progress', 'play-after-label', 'play-after']) {
+    s.elements[id] = { classList: { toggle() {} } }
+  }
+  s.process = { kind: 'pipelines', active: true, done: 2, total: 5 }
+  s.updateActionbar()
+  assert.match(s.elements['topbar-launch'].innerHTML, /Cancel/)
+  assert.equal(s.elements['launch-more'].hidden, true)
+  assert.equal(s.elements['play-after-label'].hidden, true)
+  assert.equal(s.statusText(), 'Pipelines 40%')
+  assert.deepEqual([...s.playHeading()], ['Preparing pipelines', 'The game starts when preparation finishes.'])
+  s.process = { kind: 'play', active: true }
+  s.updateActionbar()
+  assert.match(s.elements['topbar-launch'].innerHTML, /Stop game/)
+  assert.equal(s.playHeading()[0], 'Playing')
+})
+
 test('footer has no idle status, can cancel with missing data, and estimates remaining time off Play', () => {
   const s = fixture()
   assert.equal(s.statusText(), '')

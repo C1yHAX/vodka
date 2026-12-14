@@ -18,7 +18,7 @@ fn shader_preparation_uses_legacy_flags_where_supported() {
 }
 
 #[test]
-fn prepare_pipelines_results_stay_as_the_final_message() {
+fn preparation_results_are_recognized_during_play() {
     assert!(pipeline_result_line("prepared     4 pipelines: 4 made"));
     assert!(pipeline_result_line(
         "prepare pipelines needs Lazy Pipeline Compilation off"
@@ -28,21 +28,6 @@ fn prepare_pipelines_results_stay_as_the_final_message() {
     ));
     assert!(!pipeline_result_line("PROGRESS 4/9"));
     assert!(!pipeline_result_line("Preparing pipelines"));
-    assert!(keeps_printed_message(
-        Kind::Pipelines,
-        false,
-        "prepared     4 pipelines"
-    ));
-    assert!(!keeps_printed_message(
-        Kind::Play,
-        false,
-        "prepared     4 pipelines"
-    ));
-    assert!(!keeps_printed_message(
-        Kind::Pipelines,
-        true,
-        "prepared     4 pipelines"
-    ));
 }
 
 #[test]

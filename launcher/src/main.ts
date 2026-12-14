@@ -439,10 +439,11 @@ async function refreshSetup(): Promise<void> {
 
 function handleProcessStatus(payload: DiagnosticStatus): void {
   const wasActive = !!state.process?.active
+  const wasPreparingPipelines = wasActive && state.process?.kind === 'pipelines'
   state.process = payload
   if (state.tab === 'Mods' && wasActive !== state.process.active) renderPane()
   if (state.tab === 'Settings' && state.settingsTab === 'keybinds' && wasActive !== state.process.active) drawSettingsTabContent()
-  if (state.process.active && !wasActive) {
+  if (state.process.active && (!wasActive || (wasPreparingPipelines && state.process.kind === 'play'))) {
     resetLiveMetrics(state.process.kind)
     if (state.process.kind === 'shaders') beginPreparation()
   }
