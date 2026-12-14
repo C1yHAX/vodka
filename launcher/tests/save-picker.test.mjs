@@ -25,9 +25,12 @@ function fixture() {
     savesExtra: null, saveSourcesRequest: 0, saveSourcesNotice: undefined, notice: undefined,
     updateInstalling: false, updateRevision: 0, cacheEdit: undefined, pathStates: { cacheDir: { state: 'ok' } },
     settingsRequest: 0, pathFields: [], icons: {},
+    bindingsRevision: 0, bindingsState: { keys: {} }, bindingsSource: { path: 'A/bindings.ini' },
+    bindingsLoading: false, capturingBind: null, bindingsReloads: 0,
     settingValue: () => '', t: key => 'translated ' + key, tx: key => key, esc: String, backendText: String,
     el() {}, renderNotice() {}, updateSetupBadge() {}, flushPendingWrites() {}, saveConfig() {},
     refreshSettings() {}, refreshReady() {}, renderPane() { state.html = state.renderSaves() },
+    refreshBindings() { state.bindingsReloads++ },
     open: async () => state.pick,
     invoke(command, args) {
       const request = Promise.withResolvers()
@@ -107,6 +110,23 @@ test('validation finishing on Setup replaces the destination immediately and rej
   assert.equal(s.requests.length, 3)
   save.resolve()
   await change
+})
+
+test('a data folder change reloads the controller scheme even for pinned bindings', async () => {
+  for (const file of ['', 'custom.ini', 'missing.ini']) {
+    const s = fixture()
+    s.config.paths.bindings = file
+    const pinned = file === 'custom.ini'
+    if (pinned) s.bindingsSource.path = file
+    const change = s.changePath('dataDir', 'B')
+    s.requests.at(-1).resolve()
+    assert.ok(await change)
+    assert.equal(s.bindingsState, undefined)
+    assert.equal(s.bindingsReloads, 1)
+    assert.equal(s.config.paths.bindings, file)
+    s.requests.at(-1).resolve([automatic])
+    await tick()
+  }
 })
 
 test('import success and late errors belong only to the original source and destination', async () => {
