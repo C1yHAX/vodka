@@ -24,11 +24,11 @@ const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const languages = LAUNCHER_LANGUAGES.map(([code]) => code).filter(code => !['en', 'auto'].includes(code))
 globalThis.document = { documentElement: {} }
 
-test('switching layouts relabels the same 51 editable actions without mutating Classic', () => {
+test('switching layouts relabels the same 46 editable actions without mutating Classic', () => {
   const actions = scheme => Object.fromEntries(keybindGroupsFor(scheme).flatMap(g => g.actions.map(a => [a.key, a.label])))
   const classic = actions('classic')
   const standard = actions('standard')
-  assert.equal(Object.keys(standard).length, 51)
+  assert.equal(Object.keys(standard).length, 46)
   assert.deepEqual(Object.keys(standard), Object.keys(classic))
   assert.match(standard.A, /Jump/)
   assert.match(standard.B, /Crouch/)
@@ -646,6 +646,13 @@ test('on-foot layout is a single localized switch reflecting the saved preferenc
   }).outputText, state)
   for (const code of ['en', ...languages]) {
     await setLanguage(code, null)
+    state.scheme = 'standard'
+    state.bindingsState.autoPadLayout = true
+    const fixed = state.renderKeybindsTab().match(/<input [^>]*data-kb-bool="autoPadLayout"[^>]*>/g)
+    assert.equal(fixed?.length, 1)
+    assert.match(fixed[0], / disabled/)
+    assert.doesNotMatch(fixed[0], / checked/)
+    state.scheme = 'classic'
     for (const enabled of [false, true]) {
       state.bindingsState.autoPadLayout = enabled
       const html = state.renderKeybindsTab()
@@ -662,10 +669,12 @@ test('on-foot layout is a single localized switch reflecting the saved preferenc
 test('aircraft bindings match F10 defaults and have translated controls', async () => {
   const runtime = read('../../crates/larp-hle/src/modules/gameinput/mnk.rs').replaceAll('\r\n', '\n')
   const aircraft = keybindGroups.find(group => group.title === 'Vehicles & Aircraft').actions
+  assert.equal(new Set(aircraft.map(row => row.label)).size, aircraft.length)
+  assert.ok(!aircraft.some(row => /^Flight(Yaw|Pitch|Gear)/.test(row.key)))
   for (const [key, pad, binding] of [
-    ['AircraftPitchForward', 'LS Up', 'none'],
-    ['AircraftPitchBack', 'LS Down', 'none'],
-    ['AircraftGear', 'LS', 'none'],
+    ['AircraftPitchForward', 'LS Up', 'Num8'],
+    ['AircraftPitchBack', 'LS Down', 'Num5'],
+    ['AircraftGear', 'LS', 'G'],
   ]) {
     const rows = aircraft.filter(action => action.key === key)
     assert.equal(rows.length, 1, key)
