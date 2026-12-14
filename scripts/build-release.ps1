@@ -20,7 +20,7 @@ Builds only portable packages and removes any previous installer from dist.
 Also package vodka-linux-x86_64.tar.gz for Wine or Proton using Python 3.10+ on PATH.
 Omitting this switch removes any previous Linux archive from dist.
 .PARAMETER LinuxLauncher
-Path to the native x86-64 candidate from a trusted Linux build of this commit.
+Path to the native x86-64 Tauri launcher from a trusted Linux build of this commit.
 .PARAMETER LinuxLauncherSha256
 SHA-256 supplied by that build, verified before and after packing.
 .PARAMETER BuildId
@@ -31,6 +31,9 @@ Packages a checkout with uncommitted changes, including untracked files (test bu
 .PARAMETER CnfRevision
 For C1yHAX/vodka only. Build revision N for vX.Y.Z-cnf.N in dist\cnf.
 Omit to use the normal upstream launcher and package names.
+.PARAMETER CnfShaderDir
+Optional shader-replace directory from the matching upstream Windows package.
+CNF builds verify the staged files against the launcher's bundled fingerprint.
 .EXAMPLE
 .\scripts\build-release.ps1 -TargetDir F:\DevCaches\vodka-fat
 #>
@@ -46,6 +49,7 @@ param(
     [switch]$AllowDirty,
     [ValidateRange(1, 2147483647)]
     [int]$CnfRevision,
+    [string]$CnfShaderDir,
     [switch]$Help
 )
 
@@ -205,6 +209,9 @@ if ($WithLinux) {
     }
     if (-not $SkipBuild -and -not $BuildId) { throw 'Pass the matching Linux -BuildId.' }
     $LinuxLauncher = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($LinuxLauncher)
+    if (-not (Test-Path -LiteralPath $LinuxLauncher -PathType Leaf)) {
+        throw "Missing Linux Tauri launcher '$LinuxLauncher'. Build it with bash linux/build-native.sh."
+    }
     $nativeFile = Get-Item -LiteralPath $LinuxLauncher -Force
     if ($nativeFile.PSIsContainer -or ($nativeFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw 'Linux launcher must be a regular file.'
@@ -217,8 +224,8 @@ if ($WithLinux) {
     & $python.Source -B -c 'import sys; sys.exit(sys.version_info < (3, 10))'
     if ($LASTEXITCODE -ne 0) { throw 'Packaging with -WithLinux requires Python 3.10+ on PATH.' }
     $linuxPackager = Join-Path $repo 'linux\package.py'
-    foreach ($path in $linuxPackager, (Join-Path $repo 'linux\launcher.py')) {
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing Linux packaging input '$path'." }
+    if (-not (Test-Path -LiteralPath $linuxPackager -PathType Leaf)) {
+        throw "Missing Linux packaging input '$linuxPackager'."
     }
 }
 
@@ -303,6 +310,10 @@ if (($CnfRevision -or $launcherText -cmatch 'VODKA-UPDATE:\d+\.\d+\.\d+-cnf\.') 
 # build.rs writes shader output below the checkout, independent of CARGO_TARGET_DIR.
 $shaderSource = Join-Path $repo 'shaders\replace'
 $shaderOutput = Join-Path $repo 'target\shader-replace'
+if ($CnfShaderDir) {
+    if (!$CnfRevision) { throw 'Use -CnfShaderDir only with -CnfRevision.' }
+    $shaderOutput = (Get-Item -LiteralPath $CnfShaderDir -ErrorAction Stop).FullName
+}
 # Exclude shaders listed in RETIRED (crates/larp-gpu/src/retired_shaders.rs) so clean installs
 # do not ship retired replacements or log "is retired" lines on boot (#227).
 $shaderReplaceRs = Get-Content -Raw -LiteralPath (Join-Path $repo 'crates\larp-gpu\src\retired_shaders.rs')
@@ -334,8 +345,10 @@ function Get-ShaderOutput([IO.FileInfo]$source, [string]$name) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing shader output '$path'." }
     $output = Get-Item -LiteralPath $path
     if ($source.Extension -eq '.hlsl') {
-        if ($output.Length -lt 32 -or $output.LastWriteTimeUtc -lt $source.LastWriteTimeUtc -or
-            ($latestInclude -and $output.LastWriteTimeUtc -lt $latestInclude.LastWriteTimeUtc)) {
+        # A supplied release pack has independent timestamps. Check its exact bytes after staging.
+        if ($output.Length -lt 32 -or (!$CnfShaderDir -and (
+            $output.LastWriteTimeUtc -lt $source.LastWriteTimeUtc -or
+            ($latestInclude -and $output.LastWriteTimeUtc -lt $latestInclude.LastWriteTimeUtc)))) {
             throw "Shader output '$path' is incomplete or stale. Rebuild before packaging."
         }
     } elseif ((Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath $source.FullName).Hash) {
@@ -362,6 +375,36 @@ foreach ($source in $sources) {
             throw "Blackwell shader '$odName' is identical to the optimized shader. Rebuild before packaging."
         }
         $shaderFiles[$odName] = $od
+    }
+}
+
+# Match pcsetup::shader_fingerprint. Use its pin so an upstream change is
+# picked up without maintaining a second list of shader files or hashes.
+function Assert-CnfShaderPack([string]$Dir, [string[]]$Names) {
+    $source = Get-Content -Raw -LiteralPath (Join-Path $repo 'launcher\src-tauri\src\pcsetup.rs')
+    if ($source -cnotmatch '(?m)^const SHADER_PACK_SHA256: &str = "([0-9a-f]{64})";') {
+        throw 'Missing launcher shader fingerprint.'
+    }
+    $expected = $Matches[1]
+    [Array]::Sort($Names, [StringComparer]::Ordinal)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    $pack = [IO.MemoryStream]::new()
+    try {
+        foreach ($name in $Names) {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($name)
+            $pack.Write($bytes, 0, $bytes.Length)
+            $pack.WriteByte(0)
+            $digest = $hash.ComputeHash([IO.File]::ReadAllBytes((Join-Path $Dir $name)))
+            $pack.Write($digest, 0, $digest.Length)
+        }
+        $pack.Position = 0
+        $actual = (Get-FileHash -InputStream $pack -Algorithm SHA256).Hash
+        if ($actual -ne $expected) {
+            throw 'CNF shader fingerprint mismatch. Use -CnfShaderDir with the matching upstream shader-replace directory.'
+        }
+    } finally {
+        $hash.Dispose()
+        $pack.Dispose()
     }
 }
 
@@ -449,6 +492,9 @@ try {
     }
     foreach ($name in $shaderFiles.Keys) {
         Copy-Item -LiteralPath $shaderFiles[$name].FullName -Destination (Join-Path $payload "shader-replace/$name")
+    }
+    if ($CnfRevision) {
+        Assert-CnfShaderPack (Join-Path $payload 'shader-replace') @($shaderFiles.Keys)
     }
 
     Add-Type -AssemblyName System.IO.Compression

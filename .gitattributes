@@ -2,3 +2,12 @@
 # Match release builds even on checkouts with core.autocrlf enabled.
 crates/larp-shader/src/**/*.rs text eol=lf
 crates/larp-gpu/src/shader_cache.rs text eol=lf
+
+# PC Setup fingerprints the shipped declarations, including the copies
+# embedded in the launcher for repair after a legacy update.
+shaders/replace/*.views text eol=lf
+shaders/replace/*.interface text eol=lf
+shaders/replace/*.cbvs text eol=lf
+shaders/replace/*.srvs text eol=lf
+shaders/replace/*.tsrvs text eol=lf
+shaders/replace/*.tuavs text eol=lf

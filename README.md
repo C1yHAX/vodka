@@ -50,7 +50,7 @@ First-person FOV requires the supported 1.0.2.1 game executable. Open **Settings
 
 ### Linux launcher
 
-For releases with `vodka-linux-x86_64.tar.gz`, extract the archive on a Linux filesystem and run `./vodka-launcher` from the extracted `vodka` directory. The desktop launcher uses Python 3.10+ and Tk. It can check your setup, prepare shaders and launch the Windows runtime through Proton with umu or an initialized Wine prefix. The Windows portable ZIP also includes the command-line helpers. See the [Linux guide](linux/README.md) for dependencies and known limitations. Linux support is experimental.
+Windows and Linux use the same Tauri launcher. On Linux, install GTK 3 and WebKitGTK 4.1, extract `vodka-linux-x86_64.tar.gz` on a Linux filesystem and run `./vodka-launcher` inside the extracted `vodka` directory. In **System**, choose Proton with umu or an initialized Wine prefix for the Windows runtime, then select **Check setup**. Linux support is experimental. See the [Linux guide](linux/README.md) for dependencies, manual updates and command-line helpers.
 
 ### Command line
 
@@ -101,7 +101,7 @@ The launcher's **PC Setup** page checks the usual causes of crashes and low fram
 
 #### CPU-Kerne und Render-Threads
 
-Für die CNF-Konfiguration empfehlen wir, **8 Render-Threads** mit **`LARP_CORES=free`** zu testen. Der Launcher legt die Anzahl der Render-Threads fest. Mit `free` verteilt Windows diese Threads auf die verfügbaren CPU-Kerne.
+Bei 16 verfügbaren logischen Prozessoren können Sie **8 Render-Threads** mit **`LARP_CORES=free`** testen. Mit `free` verteilt Windows die Threads auf alle verfügbaren CPU-Kerne. Ihre Auswahl im Launcher hat Vorrang. Ohne Vorgabe wählt VODKA 0.7.3 bei 12, 14 oder 16 verfügbaren logischen Prozessoren entsprechend 6, 7 oder 8 Render-Threads, sofern das Spiel diese Anzahl unterstützt.
 
 1. **Launcher** – Prüfen Sie unter **Einstellungen → Erweitert → DLSS und Leistung → Render-Threads**, ob **8** ausgewählt ist. Schließen Sie anschließend Spiel und Launcher vollständig.
 2. **Windows** – Suchen Sie im Startmenü nach **Umgebungsvariablen für dieses Konto bearbeiten**. Wählen Sie unter **Benutzervariablen** die Option **Neu…**. Falls `LARP_CORES` bereits existiert, notieren Sie den bisherigen Wert und wählen Sie **Bearbeiten…**.
@@ -113,7 +113,7 @@ Vergleichen Sie dieselbe Spielszene vor und nach der Änderung. Lief das Spiel v
 
 #### CPU cores and rendering threads
 
-For the CNF setup, we recommend trying **8 rendering threads** with **`LARP_CORES=free`**. The launcher sets the number of rendering threads. With `free`, Windows decides which available CPU cores run those threads.
+With 16 logical processors available, try **8 rendering threads** and **`LARP_CORES=free`**. With `free`, Windows can schedule the threads across all available cores. Your launcher setting takes precedence. Without an explicit value, VODKA 0.7.3 selects 6, 7 or 8 rendering threads for 12, 14 or 16 available logical processors respectively, subject to the game’s limit.
 
 1. **Launcher** – Check that **Settings → Advanced → DLSS and performance → Rendering threads** is set to **8**. Then close the game and exit the launcher completely.
 2. **Windows** – Search the Start menu for **Edit environment variables for your account**. Under **User variables**, select **New…**. If `LARP_CORES` already exists, note its current value and select **Edit…**.
@@ -240,9 +240,9 @@ To compare matched runs, use `python scripts/presentmon_stats.py after.csv --bas
 
 ### CNF · Pipelines vorbereiten / Prepare pipelines
 
-**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel auf 0.7.2.
+**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel von 0.7.2 auf 0.7.3. Bei NVIDIA können zwei korrigierte Pipelines für die Sonnenbeleuchtung einmalig neu erstellt werden.
 
-**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading to 0.7.2.
+**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading from 0.7.2 to 0.7.3. On NVIDIA, two corrected sun-tile pipelines may be rebuilt once.
 
 CNF integrates contributions from [#1942](https://github.com/skuza-oss/vodka/pull/1942), [#2023](https://github.com/skuza-oss/vodka/pull/2023), [#1845](https://github.com/skuza-oss/vodka/pull/1845), [#1960](https://github.com/skuza-oss/vodka/pull/1960), [#2050](https://github.com/skuza-oss/vodka/pull/2050), [#2048](https://github.com/skuza-oss/vodka/pull/2048) and [#2098](https://github.com/skuza-oss/vodka/pull/2098).
 

@@ -1,3 +1,3 @@
-# DirectStorage hashes the decoder source and its binary tables verbatim.
-src/bcpack.rs text eol=lf
-src/bcpack-tables.bin -text
+# These exact bytes are part of the decoded-texture store identity.
+src/bcpack/bcpack.rs text eol=lf
+src/bcpack/bcpack-tables.bin binary
