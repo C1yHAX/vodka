@@ -531,6 +531,44 @@ pub(crate) fn passed_over() -> bool {
     WARMING.get().1
 }
 
+/// Distinct recorded keys may resolve to the same host descriptor. Claim its
+/// final blob name before the cache check and keep it through publication to
+/// QUEUED. Only the offline process can share the result without a live PSO.
+struct OfflineBuild<'a> {
+    name: &'a str,
+    waited: bool,
+}
+
+static BUILDING: Mutex<BTreeMap<String, Arc<Condvar>>> = Mutex::new(BTreeMap::new());
+static OFFLINE_COALESCED: AtomicU64 = AtomicU64::new(0);
+
+impl<'a> OfflineBuild<'a> {
+    fn reserve(name: &'a str) -> Option<Self> {
+        if WARMING.get().0 != Warmup::Offline {
+            return None;
+        }
+        let mut active = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut waited = false;
+        while let Some(done) = active.get(name).cloned() {
+            waited = true;
+            active = done.wait(active).unwrap_or_else(|e| e.into_inner());
+        }
+        active.insert(name.to_owned(), Arc::new(Condvar::new()));
+        Some(Self { name, waited })
+    }
+}
+
+impl Drop for OfflineBuild<'_> {
+    fn drop(&mut self) {
+        // A failed or panicking owner publishes nothing. A waiter will then
+        // see a miss and retry instead of treating the failed build as a hit.
+        let done = BUILDING.lock().unwrap_or_else(|e| e.into_inner()).remove(self.name);
+        if let Some(done) = done {
+            done.notify_all();
+        }
+    }
+}
+
 /// Record the name once for the manifest and check the cache when warming.
 /// Compute entries are addressed by their actual descriptor, never by a
 /// graphics manifest entry. The game always requires its own live object.
@@ -774,7 +812,12 @@ pub(super) fn pipeline(
     kind: &str,
     create: impl Fn(Attempt<'_>) -> windows::core::Result<ID3D12PipelineState>,
 ) -> windows::core::Result<ID3D12PipelineState> {
+    // No map lock is held during disk I/O, driver calls or queue backpressure.
+    let build = OfflineBuild::reserve(name);
     if pass_over_if_on_disk(kind, name) {
+        if build.as_ref().is_some_and(|b| b.waited) {
+            OFFLINE_COALESCED.fetch_add(1, Relaxed);
+        }
         return Err(windows::core::Error::from(windows::Win32::Foundation::E_ABORT));
     }
     let kind = KINDS.iter().position(|&k| k == kind).unwrap_or(KINDS.len() - 1);
@@ -1276,6 +1319,7 @@ pub(super) fn report_cache_reuse(checkpoint: &'static str) {
         shader_misses = summary.shader_misses,
         shader_store_failures = summary.shader_store_failures,
         loaded_with_blob = summary.loaded_with_blob,
+        offline_coalesced = OFFLINE_COALESCED.load(Relaxed),
         blob_read_worker_us = summary.blob_read_worker_us,
         cached_create_worker_us = summary.cached_create_worker_us,
         uncached_create_worker_us = summary.uncached_create_worker_us,
@@ -1503,6 +1547,66 @@ mod tests {
         std::fs::remove_dir(root)
     }
 
+    // Observe the waiters under the same lock as Condvar::wait so the producer
+    // cannot finish early and let a broken implementation pass by chance.
+    fn wait_for_offline_workers(name: &str, count: usize) {
+        let start = Instant::now();
+        loop {
+            let waiting = BUILDING.lock().unwrap_or_else(|e| e.into_inner())
+                .get(name).map_or(0, |done| Arc::strong_count(done) - 1);
+            if waiting == count {
+                return;
+            }
+            assert!(start.elapsed() < Duration::from_secs(10), "only {waiting} workers waiting");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn offline_build_is_per_name_and_released_on_failure() {
+        let name = "offline-failure";
+        let (owner, _) = unless_on_disk(Warmup::Offline, || OfflineBuild::reserve(name).unwrap());
+        assert!(!owner.waited);
+        for mode in [Warmup::Off, Warmup::Background] {
+            assert!(unless_on_disk(mode, || OfflineBuild::reserve(name)).0.is_none());
+        }
+        let other = unless_on_disk(Warmup::Offline, || OfflineBuild::reserve("another")).0.unwrap();
+        assert!(!other.waited);
+        std::thread::scope(|scope| {
+            let retry = scope.spawn(|| {
+                unless_on_disk(Warmup::Offline, || OfflineBuild::reserve(name).unwrap()).0
+            });
+            wait_for_offline_workers(name, 1);
+            // The producer returned without handing any blob to a writer.
+            drop(owner);
+            let retry = retry.join().unwrap();
+            assert!(retry.waited);
+            assert!(!Warmup::Offline.cached(name));
+        });
+        let (next, _) = unless_on_disk(Warmup::Offline, || OfflineBuild::reserve(name).unwrap());
+        assert!(!next.waited);
+    }
+
+    fn simultaneous_offline_hits(name: &str) {
+        let (owner, _) = unless_on_disk(Warmup::Offline, || OfflineBuild::reserve(name).unwrap());
+        let before = OFFLINE_COALESCED.load(Relaxed);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let (result, skipped) = unless_on_disk(Warmup::Offline, || {
+                        pipeline(name, "graphics", |_| panic!("duplicate driver creation"))
+                    });
+                    assert!(result.is_err() && skipped);
+                    assert_eq!(take_last_name().as_deref(), Some(name));
+                });
+            }
+            wait_for_offline_workers(name, 4);
+            queue(name, Arc::from(name.as_bytes()), false);
+            drop(owner);
+        });
+        assert_eq!(OFFLINE_COALESCED.load(Relaxed) - before, 4);
+    }
+
     #[test]
     fn flush_waits_for_writes_on_every_shard() -> std::io::Result<()> {
         let root = std::env::temp_dir().join(format!("larp-blob-writers-{}", std::process::id()));
@@ -1512,7 +1616,8 @@ mod tests {
         assert!(dir.starts_with(&root));
 
         let keys: Vec<_> = (0..32).map(|i| format!("{i:032x}")).collect();
-        for name in &keys {
+        simultaneous_offline_hits(&keys[0]);
+        for name in &keys[1..] {
             queue(name, Arc::from(name.as_bytes()), false);
         }
         let last = &keys[0];
