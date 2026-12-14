@@ -102,7 +102,7 @@ fn parse_reg_value(text: &str, name: &str) -> Option<String> {
 }
 
 /// Lower-case image names of the running processes.
-fn processes() -> Vec<String> {
+pub(crate) fn processes() -> Vec<String> {
     run("tasklist.exe", &["/FO", "CSV", "/NH"])
         .unwrap_or_default()
         .lines()

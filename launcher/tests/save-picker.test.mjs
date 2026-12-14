@@ -21,7 +21,7 @@ function fixture() {
   const requests = []
   const state = {
     config: { paths: { dataDir: 'A' }, launch: {} }, tab: 'Setup', requests,
-    setupLoading: false, setupBusy: null, setupResults: {}, saveSources: [automatic],
+    switchingScheme: false, refreshBindings: async () => {}, setupLoading: false, setupBusy: null, setupResults: {}, saveSources: [automatic],
     savesExtra: null, saveSourcesRequest: 0, saveSourcesNotice: undefined, notice: undefined,
     updateInstalling: false, updateRevision: 0, cacheEdit: undefined, pathStates: { cacheDir: { state: 'ok' } },
     settingsRequest: 0, pathFields: [], icons: {},
@@ -112,18 +112,18 @@ test('validation finishing on Setup replaces the destination immediately and rej
   await change
 })
 
-test('a data folder change refreshes only bindings that follow the default location', async () => {
+test('a data folder change reloads the controller scheme even for pinned bindings', async () => {
   for (const file of ['', 'custom.ini', 'missing.ini']) {
     const s = fixture()
     s.config.paths.bindings = file
     const pinned = file === 'custom.ini'
     if (pinned) s.bindingsSource.path = file
-    const initial = s.bindingsState
     const change = s.changePath('dataDir', 'B')
     s.requests.at(-1).resolve()
     assert.ok(await change)
-    assert.equal(s.bindingsState, pinned ? initial : undefined)
-    assert.equal(s.bindingsReloads, pinned ? 0 : 1)
+    assert.equal(s.bindingsState, undefined)
+    assert.equal(s.bindingsReloads, 1)
+    assert.equal(s.config.paths.bindings, file)
     s.requests.at(-1).resolve([automatic])
     await tick()
   }

@@ -2,6 +2,7 @@
 
 mod bindings;
 mod config;
+mod controller;
 mod cpu;
 mod hardware;
 mod mods;
@@ -278,16 +279,59 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
     reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Controls {
+    #[serde(flatten)]
+    payload: bindings::BindingsPayload,
+    game_scheme: Option<bindings::Scheme>,
+}
+
 #[tauri::command]
 fn load_bindings(
     state: State<'_, Launcher>,
     bindings_path: PathBuf,
     game_dir: PathBuf,
     data_dir: PathBuf,
-) -> Reply<bindings::BindingsPayload> {
+) -> Reply<Controls> {
     let _lock = state.settings_io.lock().unwrap();
     let target = bindings::resolve_path(&bindings_path, &game_dir, &data_dir, &state.base);
-    reply(bindings::load(&target))
+    reply(bindings::load(&target).map(|payload| Controls {
+        payload,
+        game_scheme: controller::current(&data_dir),
+    }))
+}
+
+#[tauri::command]
+fn switch_scheme(
+    state: State<'_, Launcher>,
+    from: bindings::Scheme,
+    to: bindings::Scheme,
+    expected: bindings::Source,
+    data_dir: PathBuf,
+) -> Reply<Controls> {
+    let _operation = state
+        .operations
+        .try_lock()
+        .map_err(|_| "Another launcher operation is in progress".to_owned())?;
+    let _settings = settings_write(&state.settings_io)?;
+    reply((|| {
+        let paths = Config::load(&state.base)?.paths;
+        let exe = paths.larp_exe.file_name().unwrap_or_default().to_string_lossy();
+        let running = pcsetup::processes();
+        ensure!(
+            !state.runner.busy() && !running.is_empty()
+                && !running.iter().any(|name| name == "vodka.exe" || name.eq_ignore_ascii_case(&exe)),
+            "Close the game to change the control scheme."
+        );
+        ensure!(data_dir == paths.data_dir, "Reload bindings.ini from disk");
+        let payload = bindings::write_resolved(
+            &paths.bindings, &paths.game_dir, &paths.data_dir, &state.base, Some(&expected),
+            |path| bindings::switch(path, &expected, from, to),
+        )?;
+        let game_scheme = controller::activate(&paths.data_dir, to);
+        Ok(Controls { payload, game_scheme })
+    })())
 }
 
 #[tauri::command]
@@ -298,11 +342,12 @@ fn save_bindings(
     data_dir: PathBuf,
     expected: bindings::Source,
     bindings: bindings::Bindings,
+    scheme: bindings::Scheme,
 ) -> Reply<bindings::BindingsPayload> {
     let _lock = settings_write(&state.settings_io)?;
     reply(bindings::write_resolved(
         &bindings_path, &game_dir, &data_dir, &state.base, Some(&expected),
-        |path| bindings::edit(path, &expected, Some(bindings.clone())),
+        |path| bindings::save_profile(path, &expected, bindings.clone(), scheme),
     ))
 }
 
@@ -690,6 +735,7 @@ fn main() {
             load_settings,
             save_settings,
             load_bindings,
+            switch_scheme,
             save_bindings,
             reset_bindings,
             start_process,

@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import {
   launchFields, dualsenseFields, advancedEngineFields, graphicsTabFields, friendlyDescriptions, allowsNative, renderDimensions, segmentedTitleControls,
-  advancedGroups, runtimeHighlights, keybindGroups, sprintModeOptions, promptStyleOptions, autoCenterOptions, autoPadLayoutControl, pathsReady,
+  advancedGroups, runtimeHighlights, keybindGroups, keybindGroupsFor, sprintModeOptions, promptStyleOptions, autoCenterOptions, autoPadLayoutControl, pathsReady,
 } from '../src/controls.ts'
 import { getLanguage, LAUNCHER_LANGUAGES, setLanguage, systemLocale, t } from '../src/i18n.ts'
 import { PALETTE_PRESETS } from '../src/palette.ts'
@@ -23,6 +23,21 @@ const { esc, renderChoices, renderSwitch } = await import('../src/ui.ts')
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 const languages = LAUNCHER_LANGUAGES.map(([code]) => code).filter(code => !['en', 'auto'].includes(code))
 globalThis.document = { documentElement: {} }
+
+test('switching layouts relabels the same 51 editable actions without mutating Classic', () => {
+  const actions = scheme => Object.fromEntries(keybindGroupsFor(scheme).flatMap(g => g.actions.map(a => [a.key, a.label])))
+  const classic = actions('classic')
+  const standard = actions('standard')
+  assert.equal(Object.keys(standard).length, 51)
+  assert.deepEqual(Object.keys(standard), Object.keys(classic))
+  assert.match(standard.A, /Jump/)
+  assert.match(standard.B, /Crouch/)
+  assert.match(standard.X, /Reload/)
+  assert.match(standard.Sprint, /Sprint/)
+  assert.match(classic.LS, /Crouch/)
+  assert.match(classic.A, /Sprint/)
+  assert.deepEqual(actions('classic'), classic)
+})
 
 test('Windows display language, regional aliases and manual overrides', async () => {
   for (const [tag, expected] of [
@@ -621,6 +636,7 @@ test('on-foot layout is a single localized switch reflecting the saved preferenc
     ts.isFunctionDeclaration(node) && ['renderBindingSwitch', 'renderKeybindsTab'].includes(node.name?.text))
   const state = {
     bindingsLoading: false, bindingsSource: undefined, bindingsState: { keys: {}, aimSensitivity: 0.0015, sensitivity: 0.135 },
+    scheme: 'standard', gameScheme: 'standard', keybindGroupsFor, isBusyProcess: () => false,
     autoPadLayoutControl, keybindGroups, boot: { singleKeyActions: [] }, capturingBind: null, lookKeysOpen: false,
     promptStyleOptions, autoCenterOptions, sprintModeOptions, icons: {}, dualsenseFields: [], renderFieldByKey: () => '',
     t, tx: (...args) => esc(t(...args)), esc, renderSwitch, renderChoices,
@@ -647,9 +663,9 @@ test('aircraft bindings match F10 defaults and have translated controls', async 
   const runtime = read('../../crates/larp-hle/src/modules/gameinput/mnk.rs').replaceAll('\r\n', '\n')
   const aircraft = keybindGroups.find(group => group.title === 'Vehicles & Aircraft').actions
   for (const [key, pad, binding] of [
-    ['AircraftPitchForward', 'LS Up', 'Shift'],
-    ['AircraftPitchBack', 'LS Down', 'Ctrl'],
-    ['AircraftGear', 'LS', 'G'],
+    ['AircraftPitchForward', 'LS Up', 'none'],
+    ['AircraftPitchBack', 'LS Down', 'none'],
+    ['AircraftGear', 'LS', 'none'],
   ]) {
     const rows = aircraft.filter(action => action.key === key)
     assert.equal(rows.length, 1, key)

@@ -28,6 +28,7 @@ function fixture() {
   const toolbar = { title: 'game/bindings.ini', textContent: 'game/bindings.ini (will be created on edit)' }
   const calls = [], saved = []
   const state = {
+    switchingScheme: false, scheme: 'classic', gameScheme: null,
     config: { paths }, bindingsRevision: 0, bindingsQueue: Promise.resolve(), bindingsSaveTimer: undefined,
     bindingsState: undefined, bindingsSource: undefined, bindingsLoading: false, bindingsError: undefined, capturingBind: null,
     tab: 'Settings', settingsTab: 'keybinds', savingCount: 0, structuredClone, t: String,
@@ -40,7 +41,7 @@ function fixture() {
       const source = command === 'load_bindings'
         ? { path: 'game/bindings.ini', digest: null }
         : { path: 'data/bindings.ini', digest: 'saved' }
-      return { source, bindings: { keys: {} }, error: null }
+      return { source, scheme: 'standard', bindings: { keys: {} }, error: null }
     },
   }
   script.runInNewContext(state)

@@ -18,11 +18,11 @@ pub(crate) const TITLE: &str = "7952987A";
 
 use save_layout::linked;
 
-fn plain_dir(path: &Path) -> bool {
+pub(crate) fn plain_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !linked(&m))
 }
 
-fn data_file(path: &Path) -> bool {
+pub(crate) fn data_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !linked(&m) && m.len() > 0)
 }
 

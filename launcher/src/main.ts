@@ -27,7 +27,7 @@ import {
   fovSlider, fovSetting,
   icons,
   isBinarySwitchDef,
-  keybindGroups,
+  keybindGroupsFor,
   launchFields,
   pathFields,
   pathsReady,
@@ -64,6 +64,7 @@ import type {
   BindingsPayload,
   Bootstrap,
   Config,
+  ControlScheme,
   Definition,
   Hardware,
   LaunchOptions,
@@ -192,6 +193,9 @@ let tokensOpen = false
 let colorSaveTimer: number | undefined
 const copyFeedback = new WeakMap<HTMLButtonElement, { html: string; timer: number }>()
 let bindingsState: Bindings | undefined
+let scheme: ControlScheme = 'classic'
+let gameScheme: ControlScheme | null = null
+let switchingScheme = false
 let bindingsSource: BindingsPayload['source'] | undefined
 let bindingsLoading = false
 let bindingsError: string | undefined
@@ -1928,9 +1932,12 @@ function applyBindings(payload: BindingsPayload): void {
   bindingsState = payload.bindings ?? undefined
   bindingsSource = payload.source
   bindingsError = payload.error ?? undefined
+  scheme = payload.scheme
+  if (payload.gameScheme !== undefined) gameScheme = payload.gameScheme
 }
 
 async function refreshBindings(notify = false): Promise<void> {
+  if (switchingScheme) return
   if (bindingsSaveTimer !== undefined) void persistBindings()
   const pending = bindingsRevision
   await bindingsQueue
@@ -1938,6 +1945,7 @@ async function refreshBindings(notify = false): Promise<void> {
   const revision = ++bindingsRevision
   bindingsLoading = true
   bindingsError = undefined
+  if (bindingsState && tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
   try {
     const payload = await invoke<BindingsPayload>('load_bindings', bindingPaths())
     if (revision !== bindingsRevision) return
@@ -1970,7 +1978,7 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
   // revision. A reload starts a new chain and cannot retarget an older edit.
   const expected = bindingsSource
   const revision = ++bindingsRevision
-  const paths = bindingPaths()
+  const paths = { ...bindingPaths(), scheme }
   const snapshot = reset ? undefined : structuredClone(bindingsState)
   bindingsLoading = reset
   if (reset) {
@@ -2018,6 +2026,41 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
     }
   })
   return bindingsQueue
+}
+
+async function switchScheme(to: ControlScheme): Promise<void> {
+  if (!bindingsState || bindingsLoading || switchingScheme || (scheme === to && gameScheme === to)) return
+  if (isBusyProcess()) {
+    setNotice(t('Close the game to change the control scheme.'), true)
+    return
+  }
+  switchingScheme = true
+  capturingBind = null
+  drawSettingsTabContent()
+  try {
+    await flushPendingWrites()
+    if (bindingsError || !bindingsSource || updateInstalling) return
+    const payload = await invoke<BindingsPayload>('switch_scheme', {
+      from: scheme, to, expected: bindingsSource, dataDir: config.paths.dataDir,
+    })
+    applyBindings(payload)
+    flashSaved(t('Saved'))
+  } catch (error) {
+    if (error === 'bindings-changed') {
+      bindingsState = undefined
+      bindingsSource = undefined
+      bindingsError = t('Bindings changed on disk. Your edit was not saved. Reload and try again.')
+      setNotice(bindingsError, true)
+    } else {
+      setNotice(error, true)
+    }
+  } finally {
+    switchingScheme = false
+    if (tab === 'Settings' && settingsTab === 'keybinds') {
+      drawSettingsTabContent()
+      document.querySelector<HTMLButtonElement>('[data-kb-scheme][aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
+  }
 }
 
 function scheduleBindingsSave(label = t('Saved'), delay = 180): void {
@@ -2175,7 +2218,8 @@ function renderKeybindsTab(): string {
   const aimSliderPct = Math.max(0, Math.min(100, ((b.aimSensitivity - 0.0001) / (0.01 - 0.0001)) * 100))
   const stickSliderPct = Math.max(0, Math.min(100, ((b.sensitivity - 0.01) / (0.5 - 0.01)) * 100))
 
-  const groupsHtml = keybindGroups
+  const name = scheme === 'standard' ? t('Standard') : t('Classic')
+  const groupsHtml = keybindGroupsFor(scheme)
     .map(group => {
       const rowsHtml = group.actions
         .map(action => {
@@ -2214,7 +2258,7 @@ function renderKeybindsTab(): string {
                   <span class="setting-label">${tx(action.label)}</span>
                   <span class="kb-pad-tag">${tx(action.pad)}</span>
                 </div>
-                <p class="setting-desc">${tx(action.description)}</p>
+                ${action.description ? '<p class="setting-desc">' + tx(action.description) + '</p>' : ''}
               </div>
               <div class="setting-control-cell">
                 <div class="kb-pills" role="group" aria-label="${tx(action.label)}">${pillsHtml}${single && bound.length ? '' : addCaptureHtml}</div>
@@ -2255,6 +2299,24 @@ function renderKeybindsTab(): string {
       <button type="button" class="btn sm ghost" data-action="reload-bindings" title="${tx('Reload bindings.ini from disk')}">
         ${icons.refresh}<span>${tx('Reload')}</span>
       </button>
+    </div>
+
+    <div class="flat-rows">
+      <div class="setting-row">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Control scheme')}</span></div>
+          <p class="setting-desc">${tx('Each scheme remembers its own keys.')}
+            ${isBusyProcess() ? tx('Close the game to change the control scheme.')
+              : gameScheme === scheme ? tx('In-game scheme matches {0}.', name)
+              : tx('Also select {0} in the game’s controller settings.', name)}</p>
+        </div>
+        <div class="setting-control-cell">
+          <div class="segmented" role="group" aria-label="${tx('Control scheme')}">
+            <button type="button" class="seg-btn" data-kb-scheme="standard" aria-pressed="${scheme === 'standard'}"${isBusyProcess() ? ' disabled' : ''}>${tx('Standard')}</button>
+            <button type="button" class="seg-btn" data-kb-scheme="classic" aria-pressed="${scheme === 'classic'}"${isBusyProcess() ? ' disabled' : ''}>${tx('Classic')}</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="adv-section">
@@ -2302,7 +2364,7 @@ function renderKeybindsTab(): string {
           'Swaps vertical up and down look direction for 1:1 mouse aim.')}
 
         ${renderBindingSwitch('menuMouse', 'Menu & Map Mouse Cursor',
-          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.')}
+          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.')}
 
         <div class="setting-row">
           <div class="setting-info">
@@ -2323,7 +2385,7 @@ function renderKeybindsTab(): string {
           'Scroll wheel cycles weapons on foot and items inside the Weapon Wheel (Map zoom and Menus unaffected).')}
 
         ${renderBindingSwitch('keyboardDriving', 'Per-Seat Keyboard Driving & Aircraft',
-          'W/S gas and brake, Space for handbrake, boat jump or cinematic Auto Drive. In flight, W/S control throttle, Shift/Ctrl pitch, Q/E yaw and G landing gear. F5 toggles keyboard driving.')}
+          'W/S gas and brake, Space for handbrake, boat jump or cinematic Auto Drive. In flight, W/S control throttle, Shift/Ctrl pitch, Q/E yaw and G landing gear. Ctrl+F5 toggles on-foot mode and shows the active mode.')}
 
         <div class="setting-row">
           <div class="setting-info">
@@ -2338,7 +2400,7 @@ function renderKeybindsTab(): string {
         <div class="setting-row">
           <div class="setting-info">
             <div class="setting-label-row"><span class="setting-label">${tx('Sprint Mode')}</span></div>
-            <p class="setting-desc">${tx('Only used with an extra sprint key.')}</p>
+            <p class="setting-desc">${tx('For the dedicated sprint key, use LS on Standard or A on Classic.')}</p>
           </div>
           <div class="setting-control-cell">
             ${renderChoices('kb-sprint', 'sprintMode', 'Sprint Mode', b.sprintMode, sprintModeOptions)}
@@ -2380,8 +2442,9 @@ function drawSettingsTabContent(): void {
   const resetBtn = el<HTMLButtonElement>('reset-tab-btn')
   if (resetBtn) {
     resetBtn.hidden = settingsTab === 'game'
-    resetBtn.disabled = settingsTab === 'keybinds' && (!bindingsSource || bindingsLoading)
+    resetBtn.disabled = settingsTab === 'keybinds' && (switchingScheme || !bindingsSource || bindingsLoading)
   }
+  host.inert = settingsTab === 'keybinds' && (switchingScheme || bindingsLoading)
 
   if (settingsTab === 'graphics') {
     replaceContent(host, `
@@ -3228,6 +3291,7 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
   try {
     await invoke<void>('check_path', { key, path: value })
     if (revision === updateRevision && (key === 'dataDir' || key === 'bindings' || key === 'gameDir')) {
+      if (switchingScheme) return false
       await flushPendingWrites()
     }
     if (edit && edit !== cacheEdit) return false
@@ -3235,9 +3299,8 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
       syncInput(key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key])
       return false
     }
-    // Without a chosen file, the bindings file follows the game and data folders.
-    const reloadBindings = key === 'bindings' || key === 'gameDir' ||
-      (key === 'dataDir' && config.paths.bindings !== bindingsSource?.path)
+    // The controller scheme follows the data folder even with a pinned bindings file.
+    const reloadBindings = key === 'bindings' || key === 'gameDir' || key === 'dataDir'
     if (reloadBindings) {
       bindingsRevision++
       bindingsState = undefined
@@ -3319,7 +3382,7 @@ async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
 }
 
 async function launchProcess(kind: ProcessKind): Promise<void> {
-  if (isBusyProcess() || runtimeBusy || modsBusy || updateInstalling) return
+  if (isBusyProcess() || runtimeBusy || modsBusy || switchingScheme || updateInstalling) return
   if (!pathsReady(kind, pathStates)) return
   starting = true
   updateChrome()
@@ -3579,6 +3642,7 @@ function applyBestPreset(): void {
 
 async function resetActiveSettingsTab(): Promise<void> {
   if (settingsTab === 'keybinds') {
+    if (bindingsLoading || switchingScheme) return
     capturingBind = null
     await persistBindings(t('Keybinds reset'), true)
     return
@@ -4126,6 +4190,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       renderPane()
       try {
         setupResults[resultKey] = await invoke<string>('import_saves', { source, dataDir })
+        await refreshBindings()
       } catch (error) {
         setupResults[resultKey] = String(error)
       } finally {
@@ -4387,6 +4452,9 @@ function wireEvents(): void {
           b.tabIndex = selected ? 0 : -1
         }
         await applyUiScale()
+        return
+      } else if (button.dataset.kbScheme === 'standard' || button.dataset.kbScheme === 'classic') {
+        await switchScheme(button.dataset.kbScheme)
         return
       } else if (button.dataset.kbCancel) {
         capturingBind = null
@@ -4692,7 +4760,7 @@ function wireEvents(): void {
       capturedButton = null
       if (!capturingBind) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('[data-kb-cancel], [data-kb-bind-esc], #notice button')) return
+      if (target?.closest('[data-kb-cancel], [data-kb-bind-esc], [data-kb-scheme], #notice button')) return
       event.preventDefault()
       event.stopPropagation()
       const token = mouseButtonToToken(event.button)
@@ -4982,6 +5050,7 @@ async function main(): Promise<void> {
           void refreshBindings()
         }
       }
+      if (wasActive !== process.active && tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
       updateChrome()
     }),
     listen<LogLine[]>('process-log', ({ payload }) => {
