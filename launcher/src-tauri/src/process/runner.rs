@@ -1,5 +1,27 @@
 use super::*;
 
+const DRAWN_REPLAY: &str = "LARP_LAZY_DRAWN_REPLAY";
+
+// The offline child populates disk only. Let the Play child keep the exact
+// graphics PSOs used before, even when the title creates them late. The
+// runtime still owns admission under memory pressure and mask selection.
+fn enable_drawn_replay(
+    play: &mut Command,
+    prepared: Option<bool>,
+    lazy: bool,
+    inherited: bool,
+) -> bool {
+    if prepared != Some(true)
+        || !lazy
+        || inherited
+        || play.get_envs().any(|(key, _)| key.eq_ignore_ascii_case(DRAWN_REPLAY))
+    {
+        return false;
+    }
+    play.env(DRAWN_REPLAY, "1");
+    true
+}
+
 /// Warns in Logs before Play / Prepare Shaders when foreign
 /// files (such as Victory/ReVictory or LarpCity shader packs) are mixed into
 /// VODKA's `shader-replace/` folder.
@@ -292,6 +314,11 @@ impl Runner {
                     output.status = Status::starting(Kind::Play);
                     result.map(|report| report.exit.success())
                 })?;
+                let inherited = ctx.inherited(DRAWN_REPLAY).is_some()
+                    || std::env::var_os(DRAWN_REPLAY).is_some();
+                if enable_drawn_replay(&mut first, prepared, config.launch.lazy_pipelines, inherited) {
+                    output.note("Play: preloading previously drawn pipelines within the memory limits");
+                }
                 if let Some(ok) = prepared {
                     if !ok {
                         output.note("Pipeline preparation incomplete. Continuing with normal in-game compilation.");
@@ -554,6 +581,26 @@ fn terminal_event_precedes_release_even_after_stop() {
         assert_eq!(events[0]["cancelled"], cancelled);
         assert_eq!(events[0]["message"], "finished");
     }
+}
+
+#[test]
+fn drawn_replay_only_follows_a_successful_lazy_play_without_overrides() {
+    for (prepared, lazy, inherited, expected) in [
+        (None, true, false, false),
+        (Some(false), true, false, false),
+        (Some(true), false, false, false),
+        (Some(true), true, true, false),
+        (Some(true), true, false, true),
+    ] {
+        let mut play = Command::new("vodka");
+        assert_eq!(enable_drawn_replay(&mut play, prepared, lazy, inherited), expected);
+        let value = play.get_envs().find(|(k, _)| *k == DRAWN_REPLAY).and_then(|(_, v)| v);
+        assert_eq!(value, expected.then_some(std::ffi::OsStr::new("1")));
+    }
+    let mut play = Command::new("vodka");
+    play.env(DRAWN_REPLAY, "0");
+    assert!(!enable_drawn_replay(&mut play, Some(true), true, false));
+    assert_eq!(play.get_envs().next().unwrap().1.unwrap(), "0");
 }
 
 #[test]

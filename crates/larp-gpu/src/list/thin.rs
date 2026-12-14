@@ -1502,6 +1502,9 @@ fn promote_pending(
 pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
     let thin_t0 = std::time::Instant::now();
     let threshold = trace_us();
+    // Measure the caller only. Detailed worker traces (and their chunk
+    // histories) remain opt-in. The three times are part of thin_wait_ms.
+    let measure = threshold != 0 || crate::host::hitch_threshold_us() != 0;
     let prioritize = early_priority();
     let by_size = largest_first();
     let demand_boost = priority_mode() == PriorityMode::Demand;
@@ -1549,7 +1552,7 @@ pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
             slots.push(Some(recording));
         }
     }
-    let closed_us = if threshold != 0 { thin_t0.elapsed().as_micros() as u64 } else { 0 };
+    let closed_us = if measure { thin_t0.elapsed().as_micros() as u64 } else { 0 };
     let incomplete = pending.len();
     if !pending.is_empty() {
         // Immediately elevate any worker already translating an in-flight
@@ -1560,7 +1563,7 @@ pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
             }
         }
         let mut run_inline = |rec: Arc<Recording>| {
-            let start = (threshold != 0).then(std::time::Instant::now);
+            let start = measure.then(std::time::Instant::now);
             rec.run_guarded();
             if let Some(start) = start {
                 inline_us += start.elapsed().as_micros() as u64;
@@ -1613,7 +1616,7 @@ pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
             let target = &pending[0];
             let inner = held(&target.inner);
             if !target.done() {
-                let start = (threshold != 0).then(std::time::Instant::now);
+                let start = measure.then(std::time::Instant::now);
                 let notified = target.wait_for_change(inner, true, std::time::Duration::from_millis(5));
                 if !notified {
                     check_ready = true;
@@ -1651,6 +1654,9 @@ pub(crate) fn submitted(lists: &[This]) -> Vec<This> {
     out.truncate(written);
     let total_us = thin_t0.elapsed().as_micros() as u64;
     crate::host::note_hitch_us(crate::host::HITCH_THIN_WAIT, total_us);
+    crate::host::note_hitch_us(crate::host::HITCH_THIN_CLOSE, closed_us);
+    crate::host::note_hitch_us(crate::host::HITCH_THIN_INLINE, inline_us);
+    crate::host::note_hitch_us(crate::host::HITCH_THIN_SLEEP, sleep_us);
     if threshold != 0 && total_us >= threshold {
         tracing::info!(
             total_us, closed_us, inline_us, sleep_us, inline_lists, waits, incomplete,

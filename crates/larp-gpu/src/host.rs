@@ -1740,7 +1740,10 @@ pub(crate) const HITCH_REFLEX: usize = 6;
 pub(crate) const HITCH_FRAME_WAIT: usize = 7;
 pub(crate) const HITCH_HEAPFEED: usize = 8;
 pub(crate) const HITCH_PSO_WAIT: usize = 9;
-static HITCH_US: [std::sync::atomic::AtomicU64; 10] = [const { std::sync::atomic::AtomicU64::new(0) }; 10];
+pub(crate) const HITCH_THIN_CLOSE: usize = 10;
+pub(crate) const HITCH_THIN_INLINE: usize = 11;
+pub(crate) const HITCH_THIN_SLEEP: usize = 12;
+static HITCH_US: [std::sync::atomic::AtomicU64; 13] = [const { std::sync::atomic::AtomicU64::new(0) }; 13];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[inline]
@@ -1750,7 +1753,7 @@ pub(crate) fn note_hitch_us(slot: usize, us: u64) {
     }
 }
 
-fn hitch_threshold_us() -> u64 {
+pub(crate) fn hitch_threshold_us() -> u64 {
     static THRESH: OnceLock<u64> = OnceLock::new();
     *THRESH.get_or_init(|| {
         std::env::var("LARP_HITCH_MS")
@@ -15578,6 +15581,7 @@ struct Meter {
     /// ([`Meter::intervals_line`]).
     presented: Option<std::time::Instant>,
     intervals: Vec<u32>,
+    last_cache_counts: [u64; 4],
     prep_copies: HitchCopies,
     back_copies: HitchCopies,
     /// The caption the window had, once read.
@@ -15597,6 +15601,7 @@ impl Meter {
             logged: now,
             presented: None,
             intervals: Vec::new(),
+            last_cache_counts: [0; 4],
             prep_copies: HitchCopies::default(),
             back_copies: HitchCopies::default(),
             caption: None,
@@ -15670,6 +15675,10 @@ impl Meter {
                     pre_prep_ms = format_args!("{:.1}", h_us[HITCH_PRE_PREP] as f64 / 1e3),
                     gpu_wait_ms = format_args!("{:.1}", h_us[HITCH_GPU_WAIT] as f64 / 1e3),
                     thin_wait_ms = format_args!("{:.1}", h_us[HITCH_THIN_WAIT] as f64 / 1e3),
+                    thin_close_ms = format_args!("{:.1}", h_us[HITCH_THIN_CLOSE] as f64 / 1e3),
+                    thin_inline_ms = format_args!("{:.1}", h_us[HITCH_THIN_INLINE] as f64 / 1e3),
+                    thin_sleep_ms = format_args!("{:.1}", h_us[HITCH_THIN_SLEEP] as f64 / 1e3),
+                    streaming_pressure = crate::cardmem::pressure_level(),
                     reflex_ms = format_args!("{:.1}", h_us[HITCH_REFLEX] as f64 / 1e3),
                     frame_wait_ms = format_args!("{:.1}", h_us[HITCH_FRAME_WAIT] as f64 / 1e3),
                     heapfeed_ms = format_args!("{:.1}", h_us[HITCH_HEAPFEED] as f64 / 1e3),
@@ -15905,6 +15914,18 @@ impl Meter {
         if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
             self.logged = std::time::Instant::now();
             self.intervals_line();
+            // Cumulative counters, also after the startup checkpoints. Read
+            // only atomics here, never the disk index or driver state.
+            let [made_without, loaded_with_blob, ..] = crate::pipeline::host_counts();
+            let (shader_hits, shader_misses) = crate::shader_cache::counts();
+            let counts = [made_without, loaded_with_blob, shader_hits, shader_misses];
+            if self.last_cache_counts != counts {
+                self.last_cache_counts = counts;
+                tracing::info!(
+                    made_without, loaded_with_blob, shader_hits, shader_misses,
+                    "pipelines: cumulative cache reuse during play"
+                );
+            }
             crate::submitahead::line(frames);
             crate::reflex::line();
             #[cfg(feature = "diagnostics")]
