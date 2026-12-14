@@ -796,7 +796,7 @@ fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'sta
             "Keyboard driving",
             if mnk::keyboard_driving_setting() { "on" } else { "off" }.to_owned(),
             "now",
-            "W/S gas/brake or throttle, Shift/Ctrl lean or pitch, Space handbrake/boat jump, Q/E yaw, G gear. Ctrl+F5 toggles on-foot mode.",
+            "Use the vehicle and aircraft keys below. Ctrl+F5 toggles on-foot mode.",
         ),
         ControlRow::VehicleAutoCenter => (
             "Vehicle auto-center",
@@ -820,6 +820,10 @@ fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'sta
             if mnk::wheel_weapon_switch_enabled() { "on" } else { "off" }.to_owned(),
             "now",
             "Scroll wheel cycles weapons on foot and items inside Weapon Wheel (Map zoom and Menus unaffected).",
+        ),
+        ControlRow::AutoPadLayout if mnk::standard_profile() => (
+            "Automatic controller layout", "off (Standard)".to_owned(), "fixed",
+            "Standard already maps physical buttons. Switch to Classic in the launcher to enable automatic layout.",
         ),
         ControlRow::AutoPadLayout => (
             "Automatic controller layout",

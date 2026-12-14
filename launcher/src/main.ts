@@ -2195,13 +2195,15 @@ function renderAppearanceSection(): string {
 }
 
 function renderBindingSwitch(key: keyof Bindings, label: string, description: string): string {
+  const fixed = key === 'autoPadLayout' && scheme === 'standard'
+  if (fixed) description = 'Standard uses your mapped buttons directly. Automatic layout is available in Classic.'
   return `
     <div class="setting-row">
       <div class="setting-info">
         <div class="setting-label-row"><label class="setting-label" for="kb-bool-${key}">${tx(label)}</label></div>
         <p class="setting-desc">${tx(description)}</p>
       </div>
-      <div class="setting-control-cell">${renderSwitch('kb-bool', key, label, Boolean(bindingsState?.[key]))}</div>
+      <div class="setting-control-cell">${renderSwitch('kb-bool', key, label, !fixed && Boolean(bindingsState?.[key]), fixed)}</div>
     </div>`
 }
 
@@ -2385,7 +2387,7 @@ function renderKeybindsTab(): string {
           'Scroll wheel cycles weapons on foot and items inside the Weapon Wheel (Map zoom and Menus unaffected).')}
 
         ${renderBindingSwitch('keyboardDriving', 'Per-Seat Keyboard Driving & Aircraft',
-          'W/S gas and brake, Space for handbrake, boat jump or cinematic Auto Drive. In flight, W/S control throttle, Shift/Ctrl pitch, Q/E yaw and G landing gear. Ctrl+F5 toggles on-foot mode and shows the active mode.')}
+          'Use the assignments under Vehicles & Aircraft. Ctrl+F5 toggles on-foot mode and shows the active mode.')}
 
         <div class="setting-row">
           <div class="setting-info">

@@ -45,14 +45,9 @@ pub const ACTION_KEYS: &[&str] = &[
     "Radio",
     "FlightThrottleUp",
     "FlightThrottleDown",
-    "FlightYawLeft",
-    "FlightYawRight",
-    "FlightPitchDown",
-    "FlightPitchUp",
     "FlightRollLeft",
     "FlightRollRight",
     "FlightFire",
-    "FlightGear",
     "AircraftPitchForward",
     "AircraftPitchBack",
     "AircraftGear",
@@ -73,14 +68,9 @@ const SEAT_ACTIONS: &[&str] = &[
     "Radio",
     "FlightThrottleUp",
     "FlightThrottleDown",
-    "FlightYawLeft",
-    "FlightYawRight",
-    "FlightPitchDown",
-    "FlightPitchUp",
     "FlightRollLeft",
     "FlightRollRight",
     "FlightFire",
-    "FlightGear",
 ];
 
 /// These actions have one runtime slot. Older lists use their first key in game.
@@ -91,7 +81,6 @@ pub const SINGLE_KEY_ACTIONS: &[&str] = &[
     "Dive",
     "VehicleAim",
     "Handbrake",
-    "AircraftGear",
     "RightStickMouse",
 ];
 
@@ -112,14 +101,9 @@ const BACKFILL_ACTIONS: &[&str] = &[
     "Radio",
     "FlightThrottleUp",
     "FlightThrottleDown",
-    "FlightYawLeft",
-    "FlightYawRight",
-    "FlightPitchDown",
-    "FlightPitchUp",
     "FlightRollLeft",
     "FlightRollRight",
     "FlightFire",
-    "FlightGear",
     "AircraftPitchForward",
     "AircraftPitchBack",
     "AircraftGear",
@@ -162,8 +146,31 @@ struct Profiles {
 
 #[derive(Deserialize, Serialize)]
 struct KeyMap {
+    #[serde(default)]
+    auto_pad_layout: Option<bool>,
     keys: BTreeMap<String, Vec<String>>,
     sprint_mode: String,
+}
+
+// CNF v0.7.1-cnf.1 and earlier saved two rows for the same aircraft control.
+// Merge secondary keys once, including explicit clears in the inactive map.
+const LEGACY_FLIGHT: &[(&str, &str)] = &[
+    ("FlightYawLeft", "AircraftYawLeft"),
+    ("FlightYawRight", "AircraftYawRight"),
+    ("FlightPitchDown", "AircraftPitchForward"),
+    ("FlightPitchUp", "AircraftPitchBack"),
+    ("FlightGear", "AircraftGear"),
+];
+
+fn merge_aircraft_keys(keys: &mut BTreeMap<String, Vec<String>>) {
+    for &(legacy, current) in LEGACY_FLIGHT {
+        if let Some(extra) = keys.remove(legacy) {
+            let list = keys.entry(current.to_owned()).or_default();
+            for key in extra {
+                if !list.contains(&key) { list.push(key); }
+            }
+        }
+    }
 }
 
 impl Profiles {
@@ -172,7 +179,11 @@ impl Profiles {
             .lines()
             .find_map(|line| line.trim_start_matches('\u{feff}').strip_prefix(PROFILE_PREFIX))
         {
-            return serde_json::from_str(value).context("Invalid VODKA controls profile");
+            let mut profiles: Self = serde_json::from_str(value).context("Invalid VODKA controls profile")?;
+            if let Some(other) = &mut profiles.alternate {
+                merge_aircraft_keys(&mut other.keys);
+            }
+            return Ok(profiles);
         }
         // Legacy Standard files use the dedicated moving LS sprint and A to jump.
         let standard = matches!(bindings.sprint_mode.as_str(), "hold" | "click")
@@ -190,10 +201,12 @@ impl Profiles {
             return;
         }
         let previous = KeyMap {
+            auto_pad_layout: Some(b.auto_pad_layout),
             keys: b.keys.clone(),
             sprint_mode: b.sprint_mode.clone(),
         };
         if let Some(saved) = self.alternate.take() {
+            b.auto_pad_layout = saved.auto_pad_layout.unwrap_or(target == Scheme::Classic);
             b.keys = saved.keys;
             b.sprint_mode = saved.sprint_mode;
         } else {
@@ -259,24 +272,19 @@ impl Default for Bindings {
             ("Dive", &["Ctrl"][..]),
             ("VehicleAim", &["Mouse2"][..]),
             ("Handbrake", &["Space"][..]),
-            ("AircraftYawLeft", &["Q"][..]),
-            ("AircraftYawRight", &["E"][..]),
+            ("AircraftYawLeft", &["Q", "A"][..]),
+            ("AircraftYawRight", &["E", "D"][..]),
             ("Walk", &["G"][..]),
             ("Horn", &["E"][..]),
             ("Radio", &["Q"][..]),
             ("FlightThrottleUp", &["W"][..]),
             ("FlightThrottleDown", &["S"][..]),
-            ("FlightYawLeft", &["A"][..]),
-            ("FlightYawRight", &["D"][..]),
-            ("FlightPitchDown", &["Num8"][..]),
-            ("FlightPitchUp", &["Num5"][..]),
             ("FlightRollLeft", &["Num4"][..]),
             ("FlightRollRight", &["Num6"][..]),
             ("FlightFire", &["Space"][..]),
-            ("FlightGear", &["G"][..]),
-            ("AircraftPitchForward", &[][..]),
-            ("AircraftPitchBack", &[][..]),
-            ("AircraftGear", &[][..]),
+            ("AircraftPitchForward", &["Num8"][..]),
+            ("AircraftPitchBack", &["Num5"][..]),
+            ("AircraftGear", &["G"][..]),
             ("Focus", &["CapsLock", "Mouse4"][..]),
             ("RightStickMouse", &["Alt"][..]),
             ("LookUp", &["I"][..]),
@@ -310,6 +318,7 @@ impl Default for Bindings {
 
 impl Bindings {
     fn convert_scheme(&mut self, target: Scheme) {
+        self.auto_pad_layout = target == Scheme::Classic;
         let before = self.keys.clone();
         let mapping = match target {
             Scheme::Standard => {
@@ -691,7 +700,8 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
             continue;
         }
         // The game skips unknown settings. Keep them for newer versions and mods.
-        let Some(action) = canonical_action(key) else {
+        let legacy = LEGACY_FLIGHT.iter().find(|(old, _)| old.eq_ignore_ascii_case(key));
+        let Some(action) = canonical_action(key).or_else(|| legacy.map(|&(old, _)| old)) else {
             keep(raw_line);
             continue;
         };
@@ -699,7 +709,8 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         let entry = b.keys.entry(action.to_owned()).or_default();
         // The game uses the last assignment for single-key actions. Combining
         // an alias with its replacement would produce an unreadable key list.
-        if SINGLE_KEY_ACTIONS.contains(&action) || SEAT_ACTIONS.contains(&action) || matches!(action, "AircraftYawLeft" | "AircraftYawRight") {
+        if legacy.is_some() || SINGLE_KEY_ACTIONS.contains(&action) || SEAT_ACTIONS.contains(&action)
+            || matches!(action, "AircraftYawLeft" | "AircraftYawRight" | "AircraftGear") {
             entry.clear();
         }
         // An unbound row adds no key. Only single-key actions clear earlier rows.
@@ -736,25 +747,25 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
     // The game reads a missing Focus line as CapsLock alone. Never add the
     // default file's Mouse4 to Focus when the file gives it to another action.
     let focus_mouse_taken = b.keys.values().flatten().any(|key| key == "Mouse4" || key == "0x05");
-    let pitch_explicit = seen_actions.contains("AircraftPitchForward") || seen_actions.contains("AircraftPitchBack");
-    // Do not add a second pitch/gear layout to existing CNF profiles,
-    // or claim movement keys in a file from the upstream launcher.
-    let cnf_seat = SEAT_ACTIONS.iter().any(|&a| a != "Horn" && seen_actions.contains(a));
+    let pitch_explicit = ["AircraftPitchForward", "AircraftPitchBack", "FlightPitchDown", "FlightPitchUp"]
+        .iter().any(|key| seen_actions.contains(key));
     for &action in BACKFILL_ACTIONS {
-        if cnf_seat && matches!(action, "AircraftPitchForward" | "AircraftPitchBack" | "AircraftGear") {
+        // Only a new profile gets dedicated controls. Reading one action
+        // from an existing map must never bind unrelated actions.
+        if SEAT_ACTIONS.contains(&action) && action != "Horn" {
             continue;
         }
-        if !cnf_seat && SEAT_ACTIONS.contains(&action) && action != "Horn" {
-            continue;
-        }
-        if !cnf_seat && !seen_actions.contains(action) {
-            let legacy = match action {
+        if !seen_actions.contains(action) {
+            let original = match action {
                 "AircraftPitchForward" if !pitch_explicit => Some("Shift"),
                 "AircraftPitchBack" if !pitch_explicit => Some("Ctrl"),
-                "AircraftGear" => Some("G"),
+                "AircraftGear" if !seen_actions.contains("FlightGear") => Some("G"),
+                "AircraftYawLeft" => Some("Q"),
+                "AircraftYawRight" => Some("E"),
+                "AircraftPitchForward" | "AircraftPitchBack" | "AircraftGear" => continue,
                 _ => None,
             };
-            if let Some(key) = legacy {
+            if let Some(key) = original {
                 b.keys.insert(action.to_owned(), vec![key.to_owned()]);
                 continue;
             }
@@ -775,6 +786,7 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
             b.keys.insert(action.to_owned(), keys);
         }
     }
+    merge_aircraft_keys(&mut b.keys);
     Ok(b)
 }
 
@@ -937,8 +949,9 @@ pub fn load(path: &Path) -> Result<BindingsPayload> {
     // A malformed file must still have a revision so Reset can repair it
     // without overwriting any subsequent edits.
     let parsed = (|| -> Result<_> {
-        let bindings = original.as_deref().map(parse).transpose()?.unwrap_or_default();
+        let mut bindings = original.as_deref().map(parse).transpose()?.unwrap_or_default();
         let scheme = Profiles::read(original.as_deref().unwrap_or_default(), &bindings)?.active;
+        if scheme == Scheme::Standard { bindings.auto_pad_layout = false; }
         Ok((bindings, scheme))
     })();
     Ok(match parsed {
@@ -1009,6 +1022,7 @@ fn change(
     if let Some(to) = target {
         profiles.select(&mut clean, to);
     }
+    if profiles.active == Scheme::Standard { clean.auto_pad_layout = false; }
     write_bindings(path, validate_and_normalize(clean)?, &extras, profiles, expected.digest.as_deref())
 }
 
@@ -1268,10 +1282,9 @@ mod tests {
     #[test]
     fn aircraft_defaults_match_legacy_files_and_custom_bindings_roundtrip() {
         let defaults = Bindings::default();
-        // CNF's explicit Num8/Num5 and G assignments take priority. Do not bind a second pair.
-        for key in ["AircraftPitchForward", "AircraftPitchBack", "AircraftGear"] {
-            assert!(defaults.keys[key].is_empty());
-        }
+        assert_eq!(defaults.keys["AircraftPitchForward"], ["Num8"]);
+        assert_eq!(defaults.keys["AircraftPitchBack"], ["Num5"]);
+        assert_eq!(defaults.keys["AircraftGear"], ["G"]);
         assert_eq!(parse(&format_ini(&defaults)).unwrap().keys, defaults.keys);
         for b in [parse("MoveUp = Z\nMoveDown = S").unwrap(), parse("MoveUp = W\nHorn = N").unwrap()] {
             assert_eq!(b.keys["AircraftPitchForward"], ["Shift"]);
@@ -1341,29 +1354,70 @@ mod tests {
     }
 
     #[test]
+    fn individual_options_do_not_change_stock_aircraft_or_other_actions() {
+        for extra in ["Walk = Ctrl", "Walk = none", "Radio = Q", "FlightRollLeft = Num4"] {
+            let v = parse(&format!("MoveLeft = A\nQuickThrow = G\n{extra}")).unwrap();
+            assert_eq!(v.keys["AircraftPitchForward"], ["Shift"]);
+            assert_eq!(v.keys["AircraftPitchBack"], ["Ctrl"]);
+            assert_eq!(v.keys["AircraftGear"], ["G"]);
+            assert_eq!(v.keys["AircraftYawLeft"], ["Q"]);
+            for &key in SEAT_ACTIONS {
+                if key != "Horn" && !extra.starts_with(key) { assert!(v.keys[key].is_empty(), "{key}"); }
+            }
+            assert_eq!(parse(&format_ini(&v)).unwrap().keys, v.keys);
+        }
+    }
+
+    #[test]
+    fn migrate_both_maps_and_keep_classic_auto_layout_preference() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        let legacy = "A = Space\nB = C\nX = R\nAutoPadLayout = 1\nFlightYawLeft = A, Q\nAircraftYawLeft = Q\n\
+                      AircraftPitchForward = none\nFlightPitchDown = Num8\nFlightPitchUp = Num5\n\
+                      AircraftPitchBack = none\nAircraftGear = none\nFlightGear = G\n";
+        let alternate = r#"{"active":"standard","alternate":{"sprint_mode":"tap","keys":{"FlightGear":["Num0"],"AircraftGear":[],"FlightPitchDown":["P"],"AircraftYawLeft":["Z"],"FlightYawLeft":["V"]}}}"#;
+        fs::write(&path, format!("{legacy}{PROFILE_PREFIX}{alternate}\n")).unwrap();
+        let first = load(&path).unwrap().bindings.unwrap();
+        assert!(!first.auto_pad_layout);
+        assert_eq!(first.keys["AircraftYawLeft"], ["Q", "A"]);
+        assert_eq!(first.keys["AircraftPitchForward"], ["Num8"]);
+        assert_eq!(first.keys["AircraftPitchBack"], ["Num5"]);
+        assert_eq!(first.keys["AircraftGear"], ["G"]);
+        let mut classic = switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings.unwrap();
+        assert!(classic.auto_pad_layout);
+        assert_eq!(classic.keys["AircraftGear"], ["Num0"]);
+        assert_eq!(classic.keys["AircraftYawLeft"], ["Z", "V"]);
+        classic.auto_pad_layout = false;
+        save_profile(&path, classic.clone(), Scheme::Classic).unwrap();
+        assert_eq!(switch(&path, Scheme::Classic, Scheme::Standard).unwrap().bindings.unwrap(), first);
+        assert_eq!(switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings.unwrap(), classic);
+        let saved = fs::read_to_string(path).unwrap();
+        for &(old, _) in LEGACY_FLIGHT { assert!(!saved.contains(old)); }
+    }
+
+    #[test]
     fn seat_keys_roundtrip_backfill_and_clear() {
         let def = Bindings::default();
         let text = format_ini(&def);
         assert!(text.contains("QuickThrow = B\n"));
-        assert!(text.contains("AircraftYawLeft = Q\n"));
-        assert!(text.contains("FlightYawLeft = A\n"));
-        assert!(text.contains("FlightYawRight = D\n"));
+        assert!(text.contains("AircraftYawLeft = Q, A\n"));
+        assert!(text.contains("AircraftYawRight = E, D\n"));
         assert!(text.contains("Walk = G\n"));
         assert!(text.contains("Horn = E\n"));
         assert!(text.contains("Radio = Q\n"));
-        assert!(text.contains("FlightPitchDown = Num8\n"));
+        assert!(text.contains("AircraftPitchForward = Num8\n"));
         assert!(text.contains("FlightFire = Space\n"));
         for &action in SEAT_ACTIONS {
             assert!(ACTION_KEYS.contains(&action) && BACKFILL_ACTIONS.contains(&action), "{action}");
             assert!(!def.keys[action].is_empty(), "{action} has a default");
         }
 
-        // An older file without them gets the defaults; a cleared key stays cleared.
+        // A single migrated action must not claim any unrelated controls.
         let old = parse("QuickThrow = G\nHorn = none\nFlightGear = Num0\n").expect("parses");
-        assert_eq!(old.keys["Walk"], vec!["G"]);
+        assert!(old.keys["Walk"].is_empty());
         assert_eq!(old.keys["QuickThrow"], vec!["G"]);
         assert!(old.keys["Horn"].is_empty());
-        assert_eq!(old.keys["FlightGear"], vec!["Num0"]);
+        assert_eq!(old.keys["AircraftGear"], vec!["Num0"]);
         let saved = format_ini(&validate_and_normalize(old.clone()).expect("valid"));
         assert!(saved.contains("Horn = none\n"));
         assert_eq!(parse(&saved).expect("saved parses"), validate_and_normalize(old).expect("valid"));
