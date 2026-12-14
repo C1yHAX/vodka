@@ -410,9 +410,11 @@ pub(super) fn build(
             "LARP_SUBRENDER_WORKERS",
             launch.subrender_workers.to_string(),
         )
+        // Full replay is a separate process. Keep the saved switch on the
+        // game command. This scheduling flag is excluded from the cache key.
         .env(
             "LARP_LAZY_PIPELINES",
-            if launch.lazy_pipelines { "1" } else { "0" },
+            if kind != Kind::Pipelines && launch.lazy_pipelines { "1" } else { "0" },
         )
         .env(
             "LARP_PERF_OVERLAY",

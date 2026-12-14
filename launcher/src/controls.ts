@@ -240,7 +240,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'lazyPipelines',
     label: 'Lazy Pipeline Compilation',
-    description: 'Loads faster but new areas may stutter the first time.',
+    description: 'Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.',
     control: 'toggle',
   },
   {

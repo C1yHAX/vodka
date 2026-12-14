@@ -873,7 +873,7 @@ export default {
   "Live game stats": "即時遊戲資料",
   "Live reload is off.": "即時重新載入已關閉。",
   "Loading bindings.ini…": "正在載入 bindings.ini…",
-  "Loads faster but new areas may stutter the first time.": "載入更快，但首次進入新區域時可能會卡頓。",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "啟動遊戲前會準備已記錄的管線。新管線會視需要編譯，可能造成短暫卡頓。",
   "Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor's own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\uw-options.ini.": "載入內建的 VI-Ultrawide 模組（作者 outcome）：以顯示器原生解析度（21:9、32:9）渲染，並適配 HUD 與選單。選項位於 ultrawide\\uw-options.ini。",
   "Local shadow quality": "局部陰影品質",
   "Locks presents to your display refresh (sync interval 1) to eliminate screen tearing, including with DLSS Frame Generation when supported by your driver.": "將畫面呈現鎖定至顯示器重新整理率以消除畫面撕裂（驅動支援時也相容 DLSS 影格生成）。",

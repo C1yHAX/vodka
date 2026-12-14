@@ -791,7 +791,7 @@ export default {
   "Live game stats": "Canlı oyun istatistikleri",
   "Live reload is off.": "Betikleri otomatik yeniden yükleme kapalı.",
   "Loading bindings.ini…": "bindings.ini yükleniyor…",
-  "Loads faster but new areas may stutter the first time.": "Daha hızlı yüklenir ancak yeni bölgelere ilk girişte takılmalar olabilir.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "Kayıtlı işlem hatları oyun başlamadan önce hazırlanır. Yenileri gerektiğinde derlenir ve bu sırada oyun kısa süreli takılabilir.",
   "Local shadow quality": "Yerel gölge kalitesi",
   "Long shadows": "Uzun gölgeler",
   "Look Behind": "Arkaya bak",

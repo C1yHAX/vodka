@@ -810,7 +810,7 @@ export default {
   "Limits how much video memory the game can use.": "Limita la memoria video che il gioco può usare.",
   "Live game stats": "Statistiche di gioco in tempo reale",
   "Loading bindings.ini…": "Caricamento di bindings.ini…",
-  "Loads faster but new areas may stutter the first time.": "Riduce i tempi di caricamento, ma la prima volta che entri in una nuova zona il gioco potrebbe andare a scatti.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "Le pipeline registrate vengono preparate prima dell’avvio. Quelle nuove vengono compilate su richiesta e possono causare brevi scatti.",
   "Local shadow quality": "Qualità delle ombre locali",
   "Long shadows": "Ombre lunghe",
   "Look Behind": "Guarda indietro",

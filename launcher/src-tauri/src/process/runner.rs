@@ -338,7 +338,7 @@ impl Runner {
         prepare: impl FnOnce() -> Result<bool>,
     ) -> Result<Option<bool>> {
         self.check_cancelled()?;
-        if config.launch.lazy_pipelines || !recorded_pipelines(&config.paths.cache_dir) {
+        if !recorded_pipelines(&config.paths.cache_dir) {
             return Ok(None);
         }
         let success = prepare()?;
@@ -553,7 +553,7 @@ fn terminal_event_precedes_release_even_after_stop() {
 }
 
 #[test]
-fn play_prepares_once_only_with_recordings_and_without_lazy_compilation() {
+fn play_prepares_recordings_once_regardless_of_game_compilation_mode() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("pipelines");
     fs::create_dir(&dir).unwrap();
@@ -570,10 +570,8 @@ fn play_prepares_once_only_with_recordings_and_without_lazy_compilation() {
         assert_eq!(runner.before_play(&config, skip).unwrap(), None);
     }
     fs::write(dir.join("created-pipelines.bin"), b"VICPSOS1\x01\0\0\0x").unwrap();
-    config.launch.lazy_pipelines = true;
-    assert_eq!(runner.before_play(&config, skip).unwrap(), None);
-    config.launch.lazy_pipelines = false;
-    for ok in [true, false] {
+    for (lazy, ok) in [(true, true), (true, false), (false, true), (false, false)] {
+        config.launch.lazy_pipelines = lazy;
         let mut calls = 0;
         let result = runner.before_play(&config, || {
             calls += 1;
@@ -582,6 +580,7 @@ fn play_prepares_once_only_with_recordings_and_without_lazy_compilation() {
         });
         assert_eq!(result.unwrap(), Some(ok));
         assert_eq!(calls, 1);
+        assert_eq!(config.launch.lazy_pipelines, lazy);
     }
     let failure = runner.before_play(&config, || anyhow::bail!("wait failed"));
     assert!(failure.is_err());

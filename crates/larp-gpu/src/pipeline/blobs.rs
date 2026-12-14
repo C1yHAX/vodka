@@ -476,10 +476,29 @@ fn invalidate_indexed(name: &str) {
     }
 }
 
+/// Only the separate preparation process can skip creating a resident
+/// compute PSO. A normal draw/dispatch still validates the blob in D3D12.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Warmup {
+    Off,
+    Background,
+    Offline,
+}
+
+impl Warmup {
+    pub(super) fn cached(self, name: &str) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Background => on_disk(name),
+            Self::Offline => queued(name) || (indexed(name) && valid_payload(name)),
+        }
+    }
+}
+
 thread_local! {
     /// This thread makes a pipeline only for its blob ([`unless_on_disk`]),
     /// and whether [`pipeline`] passed one over because it had one.
-    static WARMING: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+    static WARMING: std::cell::Cell<(Warmup, bool)> = const { std::cell::Cell::new((Warmup::Off, false)) };
     /// The last graphics or mesh pipeline name for the warm manifest
     /// on this thread ([`take_last_name`]).
     static LAST_NAME: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -496,16 +515,12 @@ pub(crate) fn entries_dir() -> Option<&'static Path> {
     entries()
 }
 
-/// `make`'s result and whether it was passed over: with `warming`, a
-/// graphics or mesh pipeline [`pipeline`] is asked for on this thread
-/// meanwhile is not created if its entry is on disk or queued for the
-/// writer ([`on_disk`]); `make` then sees the creation fail, and says
-/// nothing of it ([`passed_over`]). For a pipeline made at the menu for
-/// its blob alone (`super::make`): at a start after the first, every one.
-pub(crate) fn unless_on_disk<T>(warming: bool, make: impl FnOnce() -> T) -> (T, bool) {
+/// Suppress redundant driver creation for cache-only jobs. The offline
+/// path verifies file contents before treating an existing entry as warm.
+pub(super) fn unless_on_disk<T>(warming: Warmup, make: impl FnOnce() -> T) -> (T, bool) {
     WARMING.set((warming, false));
     let made = make();
-    let (_, passed) = WARMING.replace((false, false));
+    let (_, passed) = WARMING.replace((Warmup::Off, false));
     (made, passed)
 }
 
@@ -517,25 +532,33 @@ pub(crate) fn passed_over() -> bool {
 }
 
 /// Record the name once for the manifest and check the cache when warming.
-/// A compute pipeline always needs its host object and never uses the manifest.
+/// Compute entries are addressed by their actual descriptor, never by a
+/// graphics manifest entry. The game always requires its own live object.
 fn pass_over_if_on_disk(kind: &str, name: &str) -> bool {
-    if kind == "compute" {
+    let mode = WARMING.get().0;
+    if kind != "compute" {
+        LAST_NAME.with(|last| *last.borrow_mut() = Some(name.to_owned()));
+    } else if mode != Warmup::Offline {
         return false;
     }
-    LAST_NAME.with(|last| *last.borrow_mut() = Some(name.to_owned()));
-    if WARMING.get().0 && on_disk(name) {
-        WARMING.set((true, true));
+    if mode.cached(name) {
+        WARMING.set((mode, true));
         return true;
     }
     false
 }
 
+fn queued(name: &str) -> bool {
+    QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|q| q.contains_key(name))
+}
+
 /// Whether the entry named `name` is queued for the writer or on disk at
 /// its full header's length (a damaged one is found when it is read).
 pub(crate) fn on_disk(name: &str) -> bool {
-    if QUEUED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|q| q.contains_key(name)) {
-        return true;
-    }
+    queued(name) || indexed(name)
+}
+
+fn indexed(name: &str) -> bool {
     let Some(dir) = entries() else { return false };
     if let Some(key) = parse_hex(name) {
         return disk_index(dir).contains(&key);
@@ -1433,7 +1456,7 @@ mod tests {
     fn only_graphics_and_mesh_record_warm_manifest_names() {
         let _ = take_last_name();
         for kind in ["graphics", "mesh", "compute"] {
-            let (skipped, passed) = unless_on_disk(false, || pass_over_if_on_disk(kind, "name"));
+            let (skipped, passed) = unless_on_disk(Warmup::Off, || pass_over_if_on_disk(kind, "name"));
             assert!(!skipped && !passed);
             assert_eq!(take_last_name().as_deref(), (kind != "compute").then_some("name"));
         }
@@ -1509,14 +1532,28 @@ mod tests {
             assert!(on_disk(name));
             assert!(valid_payload(name));
             if name == last {
+                // Only offline replay can skip a resident compute PSO. A normal
+                // gameplay request must still reach the driver's load path.
+                for kind in ["graphics", "mesh", "compute"] {
+                    for mode in [Warmup::Off, Warmup::Background, Warmup::Offline] {
+                        let expected = mode == Warmup::Offline
+                            || (mode == Warmup::Background && kind != "compute");
+                        let result = unless_on_disk(mode, || pass_over_if_on_disk(kind, name));
+                        assert_eq!(result, (expected, expected));
+                        assert!(!passed_over());
+                        let _ = take_last_name();
+                    }
+                }
                 // A stale index entry or a file with the right length is not enough.
                 let mut damaged = bytes;
                 damaged[HEADER] ^= 1;
                 std::fs::write(&path, damaged)?;
                 assert!(!valid_payload(name));
+                assert!(!Warmup::Offline.cached(name));
             }
             std::fs::remove_file(path)?;
             assert!(!valid_payload(name));
+            assert!(!Warmup::Offline.cached(name));
         }
         std::fs::remove_dir(dir.join("00"))?;
         std::fs::remove_dir(dir)?;

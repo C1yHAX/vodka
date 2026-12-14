@@ -898,7 +898,7 @@ export default {
   "Limits how much video memory the game can use.": "Limite la quantité de mémoire vidéo que le jeu peut utiliser.",
   "Live game stats": "Statistiques de jeu en direct",
   "Loading bindings.ini…": "Chargement de bindings.ini…",
-  "Loads faster but new areas may stutter the first time.": "Accélère le chargement, mais des saccades peuvent survenir lors de la première visite d’une zone.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "Les pipelines enregistrés sont préparés avant le lancement. Les nouveaux sont compilés à la demande, ce qui peut provoquer une brève saccade.",
   "Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor's own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\\\uw-options.ini.": "Charge le mod VI-Ultrawide fourni : le jeu s’affiche à la résolution native de votre écran (21:9, 32:9), avec le HUD et les menus adaptés. Options dans ultrawide\\\\uw-options.ini.",
   "Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor's own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\uw-options.ini.": "Charge le mod VI-Ultrawide fourni avec le lanceur : le jeu s’affiche à la résolution native de votre écran (21:9, 32:9), avec le HUD et les menus adaptés. Options dans ultrawide\\uw-options.ini.",
   "Local shadow quality": "Qualité des ombres locales",

@@ -141,6 +141,17 @@ fn prepare_pipelines_matches_play_environment_and_arguments() {
             .collect::<BTreeMap<_, _>>()
     };
     assert_eq!(env(&play), env(&pipelines));
+
+    let mut lazy = config.clone();
+    lazy.launch.lazy_pipelines = true;
+    let game = prepare_command(&lazy, root, Kind::Play).unwrap();
+    let replay = action(&lazy, root, Kind::Pipelines, false);
+    let mut expected = env(&game);
+    let flag = std::ffi::OsString::from("LARP_LAZY_PIPELINES");
+    assert_eq!(expected.insert(flag, Some("0".into())), Some(Some("1".into())));
+    assert_eq!(env(&replay), expected);
+    assert_eq!(env(&game), env(&prepare_command(&lazy, root, Kind::Play).unwrap()));
+    assert!(lazy.launch.lazy_pipelines);
     assert_eq!(
         pipelines
             .get_args()

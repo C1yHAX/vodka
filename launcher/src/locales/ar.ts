@@ -791,7 +791,7 @@ export default {
   "Live game stats": "إحصاءات اللعبة المباشرة",
   "Live reload is off.": "إعادة التحميل التلقائية معطّلة.",
   "Loading bindings.ini…": "جارٍ تحميل bindings.ini…",
-  "Loads faster but new areas may stutter the first time.": "يسرّع التحميل، لكن قد تتقطع الحركة عند دخول مناطق جديدة لأول مرة.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "تُحضّر مسارات المعالجة المسجّلة قبل بدء اللعبة. تُجمّع المسارات الجديدة عند الحاجة، وقد يسبّب ذلك تقطّعًا وجيزًا.",
   "Local shadow quality": "جودة الظلال المحلية",
   "Long shadows": "الظلال الطويلة",
   "Look Behind": "النظر للخلف",

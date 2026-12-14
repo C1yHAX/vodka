@@ -864,7 +864,7 @@ export default {
   "Live game stats": "실시간 게임 통계",
   "Live reload is off.": "스크립트 자동 갱신이 꺼져 있습니다.",
   "Loading bindings.ini…": "bindings.ini 불러오는 중…",
-  "Loads faster but new areas may stutter the first time.": "로딩이 빨라지지만 새 지역에 처음 들어갈 때 잠시 끊길 수 있습니다.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "기록된 파이프라인은 게임 시작 전에 준비합니다. 새 파이프라인은 필요할 때 컴파일하므로 잠시 끊길 수 있습니다.",
   "Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor's own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\uw-options.ini.": "내장된 outcome의 VI-Ultrawide 모드를 로드합니다. 모니터 고유 해상도(21:9, 32:9 등)에 맞춰 화면과 HUD·메뉴를 렌더링합니다. 세부 옵션은 ultrawide\\uw-options.ini에서 변경할 수 있습니다.",
   "Local shadow quality": "로컬 그림자 품질",
   "Locks presents to your display refresh (sync interval 1) to eliminate screen tearing, including with DLSS Frame Generation when supported by your driver.": "화면 찢어짐을 없애기 위해 모니터 주사율에 맞춰 출력합니다(sync interval 1). 드라이버가 지원하면 DLSS 프레임 생성에서도 동작합니다.",

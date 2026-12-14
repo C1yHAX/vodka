@@ -356,6 +356,9 @@ impl DropEvidence {
 
 /// What a host pipeline is made from, and the host pipeline once made.
 pub(crate) struct Pending {
+    /// A replay in the standalone preparation process has no draws. Its
+    /// output is the persistent cache, never a set of live driver objects.
+    offline: bool,
     shaders: Vec<Arc<Shader>>,
     pub(crate) graphics: Option<Arc<GraphicsState>>,
     queue_state: AtomicU8,
@@ -412,6 +415,7 @@ impl Pending {
             TIER_NO_DEPTH_OTHER
         };
         Pending {
+            offline: false,
             shaders,
             graphics,
             queue_state: AtomicU8::new(NOT_QUEUED),
@@ -433,6 +437,7 @@ impl Pending {
     /// of its own.
     pub(crate) fn quad_of(base: &Arc<Pending>) -> Pending {
         Pending {
+            offline: base.offline,
             shaders: base.shaders.clone(),
             graphics: None,
             queue_state: AtomicU8::new(NOT_QUEUED),
@@ -526,7 +531,7 @@ impl Pending {
         // pipelines bypass warming (`keep_preload`) so their host PSOs are
         // loaded from disk blobs into RAM at startup, eliminating multi-second
         // mid-gameplay draw-thread stalls.
-        let keep_preload = self.should_preload_keep();
+        let keep_preload = !self.offline && self.should_preload_keep();
         // Lazy mode has no obligation to populate a blob for a prediction
         // refused under pressure. A concurrent draw still wins under QUEUE.
         if !keep_preload && self.preload_tier() == TIER_PREDICTED && lazy_pipelines()
@@ -537,22 +542,31 @@ impl Pending {
             return;
         }
         let is_compute = self.computes();
-        let warming = !is_compute && !keep_preload && self.asked.load(Ordering::Relaxed) == u64::MAX;
+        use super::blobs::Warmup;
+        let unasked = self.asked.load(Ordering::Relaxed) == u64::MAX;
+        let mode = if self.offline && unasked {
+            Warmup::Offline
+        } else if !is_compute && !keep_preload && unasked {
+            Warmup::Background
+        } else {
+            Warmup::Off
+        };
+        let warming = mode != Warmup::Off;
         #[cfg(feature = "diagnostics")]
         self.evidence.record_make(is_compute, keep_preload, warming, self.first_request_frame().is_some());
-        let expected = if warming { super::manifest::expected(&self.key) } else { None };
+        let expected = if warming && !is_compute { super::manifest::expected(&self.key) } else { None };
         let decision = super::manifest::warm_decision(
             super::manifest::mode(),
             warming,
             expected.is_some(),
-            expected.as_deref().is_some_and(super::blobs::on_disk),
+            expected.as_deref().is_some_and(|name| mode.cached(name)),
         );
         let skip = decision == super::manifest::Warm::Skip;
         let warmed = warm_or_make(
             skip,
             || {
                 forget_described();
-                let (made, passed) = super::blobs::unless_on_disk(warming, host);
+                let (made, passed) = super::blobs::unless_on_disk(mode, host);
                 let name = super::blobs::take_last_name();
                 let checked = match (decision, expected.as_deref()) {
                     (super::manifest::Warm::Verify, Some(expected)) => {
@@ -597,7 +611,7 @@ impl Pending {
             Outcome::SkippedPolicy => SKIPPED_POLICY.fetch_add(1, Ordering::Relaxed),
         };
         let compute = made.is_some() && is_compute;
-        let keep = made.is_none() || compute || keep_preload || {
+        let keep = made.is_none() || (compute && !self.offline) || keep_preload || {
             let _queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
             let asked = self.asked.load(Ordering::Relaxed) != u64::MAX;
             if !asked {
@@ -683,7 +697,7 @@ impl Pending {
 
             // Clear any interrupted warm-only pass, blob name and sampler notes
             // before this same thread takes the next job.
-            let _ = super::blobs::unless_on_disk(false, || ());
+            let _ = super::blobs::unless_on_disk(super::blobs::Warmup::Off, || ());
             forget_described();
             let message = panic.downcast_ref::<String>().map(String::as_str)
                 .or_else(|| panic.downcast_ref::<&'static str>().copied())
@@ -896,7 +910,7 @@ pub(crate) fn missing(p: &Pending) -> Option<String> {
 
 /// Graphics pipelines kept for the draws that asked for them, graphics
 /// pipelines preloaded into RAM at startup (`graphics_no_depth` + previously
-/// drawn), compute pipelines (all kept), and the graphics pipelines released
+/// drawn), compute pipelines kept for play, and the pipelines released
 /// as soon as made because nothing had asked ([`Pending::make`]).
 static KEPT_FOR_DRAWS: AtomicU64 = AtomicU64::new(0);
 static KEPT_PRELOADED: AtomicU64 = AtomicU64::new(0);
@@ -1746,7 +1760,7 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
             tracing::info!(drawn = prior_draws().len(), "pipelines: selective startup for lazy compilation");
             progress();
         } else {
-            listed(lazy, replay_drawn, plan);
+            listed(Replay::Startup { lazy, replay_drawn }, plan);
         }
     });
     CREATED[usize::from(p.computes())].fetch_add(1, Ordering::Relaxed);
@@ -1816,6 +1830,11 @@ fn select_lazy(
     });
 }
 
+enum Replay {
+    Startup { lazy: bool, replay_drawn: bool },
+    Offline,
+}
+
 /// Queues the pipelines the list of earlier runs names
 /// (`super::created`), on a thread of its own, and starts the progress
 /// ([`progress`]). The title creates its first pipelines in its first
@@ -1833,7 +1852,11 @@ fn select_lazy(
 /// variant drew to the two six-target sets, which 6,924 of the listed
 /// creations do. Lazy replay uses exact mask history. Optional predictions
 /// add only bounded base keys before loading any shader containers.
-fn listed(lazy: bool, replay_drawn: bool, plan: Predictions) {
+fn listed(replay: Replay, plan: Predictions) {
+    let (lazy, replay_drawn, offline) = match replay {
+        Replay::Startup { lazy, replay_drawn } => (lazy, replay_drawn, false),
+        Replay::Offline => (false, false, true),
+    };
     let listing = Listing::begin(&LISTING);
     set_worker_phase(&HOLD, true);
     let spawned = std::thread::Builder::new().name("larp-pipelines-listed".into()).spawn(move || {
@@ -1892,7 +1915,8 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions) {
                 without_shader += 1;
                 return None;
             };
-            let p = Pending::new(shaders, listed.graphics());
+            let mut p = Pending::new(shaders, listed.graphics());
+            p.offline = offline;
             if lazy && listed_quad_key(&listed.shaders, &p).as_ref() != p.key() {
                 // A shared container resolved with a different stage.
                 // Let live creation supply this record instead.
@@ -2134,7 +2158,7 @@ pub fn prepare_recorded() -> RecordedCounts {
     LISTED_TOTAL.store(0, Ordering::Relaxed);
     QUEUED_TOTAL.store(0, Ordering::Relaxed);
     MISSING_SHADERS.store(0, Ordering::Relaxed);
-    listed(false, false, predictions());
+    listed(Replay::Offline, predictions());
     wait_until_all_made();
     super::save_pipeline_cache();
     let after = Counters::now();
@@ -3740,7 +3764,7 @@ mod tests {
         // Ensure the waiter actually released the lock to sleep.
         drop(DONE.0.lock().unwrap_or_else(|e| e.into_inner()));
         worker_makes(&first, Instant::now(), |_| {
-            super::super::blobs::unless_on_disk(true, || panic!("index out of bounds in translation"));
+            super::super::blobs::unless_on_disk(super::super::blobs::Warmup::Background, || panic!("index out of bounds in translation"));
         });
         waiter.join().unwrap();
         assert_eq!(WAITING.load(Ordering::Relaxed), 1);

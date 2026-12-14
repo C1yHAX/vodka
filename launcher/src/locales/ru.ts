@@ -879,7 +879,7 @@ export default {
   "Live game stats": "Показатели игры в реальном времени",
   "Live reload is off.": "Автоперезагрузка скриптов отключена.",
   "Loading bindings.ini…": "Загрузка bindings.ini…",
-  "Loads faster but new areas may stutter the first time.": "Ускоряет загрузку, но при первом посещении новых мест возможны подтормаживания.",
+  "Recorded pipelines are prepared before launch. New ones are compiled on demand and may cause a brief stutter.": "Записанные конвейеры подготавливаются перед запуском. Новые компилируются по мере необходимости, что может вызвать кратковременные рывки.",
   "Loads the bundled VI-Ultrawide mod by outcome: renders at your monitor's own resolution (21:9, 32:9) with the HUD and menus fitted to it. Options in ultrawide\\uw-options.ini.": "Встроенный мод VI-Ultrawide рендерит в разрешении монитора (21:9, 32:9) и подгоняет интерфейс и меню. Параметры находятся в ultrawide\\uw-options.ini.",
   "Local shadow quality": "Качество локальных теней",
   "Locks presents to your display refresh (sync interval 1) to eliminate screen tearing, including with DLSS Frame Generation when supported by your driver.": "Синхронизирует вывод кадров с частотой обновления дисплея (интервал 1), чтобы убрать разрывы изображения. Совместима с генерацией кадров DLSS, если её поддерживает драйвер.",
