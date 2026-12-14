@@ -11,7 +11,7 @@ export function esc(value: unknown): string {
   })[ch]!)
 }
 
-type SwitchKind = 'option' | 'kb-bool' | 'title-switch' | 'autoscroll' | 'mod'
+type SwitchKind = 'option' | 'kb-bool' | 'title-switch' | 'autoscroll' | 'mod' | 'launcher'
 
 export function renderSwitch(kind: SwitchKind, key: string, label: string, checked: boolean, disabled = false): string {
   const id = kind === 'title-switch' ? 'setting' : kind
@@ -22,7 +22,7 @@ export function renderSwitch(kind: SwitchKind, key: string, label: string, check
   </span>`
 }
 
-type ChoiceKind = 'setting' | 'option' | 'kb-prompts' | 'kb-autocenter' | 'kb-sprint' | 'ui-scale' | 'log-filter'
+type ChoiceKind = 'setting' | 'option' | 'kb-prompts' | 'kb-autocenter' | 'kb-sprint' | 'kb-scheme' | 'ui-scale' | 'log-filter'
 
 export function renderChoices(
   kind: ChoiceKind,
