@@ -72,6 +72,19 @@ try {
     $id = 'VODKA-BUILD-ID:aaaaaaaaaaaa-20260101000000;'
     Set-FixtureFile 'target/x86_64-pc-windows-msvc/release/vodka.exe' $id
     Set-FixtureFile 'target/launcher/release/larp-launcher.exe' $id
+    $native = Join-Path $target 'linux candidate'
+    $header = [byte[]]::new(64)
+    $header[0] = 127
+    [Text.Encoding]::ASCII.GetBytes('ELF').CopyTo($header, 1)
+    $header[4] = 2
+    $header[5] = 1
+    $header[6] = 1
+    $header[16] = 3
+    $header[18] = 62
+    $stamp = $id + 'VODKA-SOURCE:' + ('a' * 40) + ':1.2.3;'
+    $elf = [byte[]]($header + [Text.Encoding]::ASCII.GetBytes($stamp))
+    [IO.File]::WriteAllBytes($native, $elf)
+    $candidate = @{ LinuxLauncher = $native; LinuxLauncherSha256 = (Get-FileHash -LiteralPath $native).Hash }
     & git.exe init --quiet $fixture
     if ($LASTEXITCODE) { throw 'Fixture git init failed.' }
     # Ignore only the baseline files and outputs. New inputs must remain visible.
@@ -150,15 +163,6 @@ try {
         } finally { $reader.Dispose() }
     } finally { $archive.Dispose() }
 
-    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' ($id + 'VODKA-UPDATE:1.2.3-cnf.10;')
-    Assert-PackageFailure 'Wrong launcher update channel'
-    & $packager -TargetDir $target -SkipBuild -SkipInstaller -CnfRevision 10
-    $cnfZip = Join-Path $fixture 'dist\cnf\vodka-cnf-1.2.3-10-win64.zip'
-    $cnfSums = [IO.File]::ReadAllText((Join-Path $fixture 'dist\cnf\SHA256SUMS.txt')).Trim()
-    if ($cnfSums -ne "$((Get-FileHash -LiteralPath $cnfZip).Hash)  vodka-cnf-1.2.3-10-win64.zip") {
-        throw 'Incorrect CNF package name or checksum.'
-    }
-    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' $id
     # An old archive on disk must not join a Windows-only mirror upload.
     $linuxName = 'vodka-linux-x86_64.tar.gz'
     $linuxArchive = Join-Path $fixture "dist\$linuxName"
@@ -166,7 +170,20 @@ try {
     $assets = @(& $mirror @mirrorArgs)
     if (Compare-Object @('vodka-win64.zip', 'SHA256SUMS.txt') $assets) { throw "Unexpected Windows assets: $assets" }
 
-    & $packager -TargetDir $target -SkipBuild -SkipInstaller -WithLinux
+    foreach ($bad in @(
+        @{},
+        @{ LinuxLauncher = $native; LinuxLauncherSha256 = '0' * 64 },
+        @{ LinuxLauncher = $native; LinuxLauncherSha256 = $candidate.LinuxLauncherSha256; BuildId = 'aaaaaaaaaaaa-20260101000001' }
+    )) {
+        try {
+            & $packager -TargetDir $target -SkipBuild -SkipInstaller -WithLinux @bad
+            throw 'A broken candidate was packaged'
+        } catch {
+            if ($_.Exception.Message -notmatch 'Pass -LinuxLauncher|SHA-256 mismatch|BuildId differs') { throw }
+        }
+        if ([IO.File]::ReadAllText($linuxArchive) -ne 'old archive') { throw 'Failed candidate replaced the archive' }
+    }
+    & $packager -TargetDir $target -SkipBuild -SkipInstaller -WithLinux @candidate
     $sums = @(Get-Content -LiteralPath (Join-Path $fixture 'dist\SHA256SUMS.txt'))
     $expectedSums = @(
         "$((Get-FileHash -LiteralPath $zip).Hash)  vodka-win64.zip"
@@ -177,7 +194,7 @@ try {
     if (Compare-Object @('vodka-win64.zip', $linuxName, 'SHA256SUMS.txt') $assets) { throw "Unexpected combined assets: $assets" }
     $entries = @(python -B -c "import sys, tarfile; print(*tarfile.open(sys.argv[1]).getnames(), sep='\n')" $linuxArchive)
     if ($LASTEXITCODE -or 'vodka/vodka-launcher' -notin $entries -or "vodka/$odName" -notin $entries -or
-        'vodka/linux/launcher.py' -notin $entries -or 'vodka/vodka-launcher.exe' -in $entries) {
+        'vodka/linux/launcher.py' -notin $entries -or 'vodka/vodka-launcher-native' -notin $entries -or 'vodka/vodka-launcher.exe' -in $entries) {
         throw "Incorrect Linux archive: $entries"
     }
     [IO.File]::Delete($linuxArchive)

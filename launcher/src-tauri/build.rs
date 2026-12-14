@@ -20,7 +20,7 @@ fn emit_shipped_shaders() {
             };
             let shipped = match ext.to_ascii_lowercase().as_str() {
                 "hlsl" => path.with_extension("dxil"),
-                "views" | "interface" => path,
+                "views" | "interface" | "cbvs" | "srvs" | "tsrvs" | "tuavs" => path,
                 _ => continue,
             };
             if let Some(name) = shipped.file_name().and_then(|n| n.to_str()) {
@@ -49,20 +49,14 @@ fn emit_shipped_shaders() {
 
 fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
+    println!("cargo:rerun-if-changed=icons/icon.png");
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
-    // Fork builds opt in explicitly. A regular upstream build keeps its own
-    // version, repository and mirror, regardless of the checkout's remotes.
-    println!("cargo:rerun-if-env-changed=VODKA_CNF_REVISION");
-    let mut version = env::var("CARGO_PKG_VERSION").unwrap();
-    if let Some(revision) = env::var("VODKA_CNF_REVISION").ok().filter(|s| !s.is_empty()) {
-        let n = revision.parse::<u32>().expect("Invalid VODKA_CNF_REVISION");
-        assert!(n > 0 && n.to_string() == revision, "Expected a positive CNF revision");
-        version.push_str(&format!("-cnf.{n}"));
-    }
-    println!("cargo:rustc-env=VODKA_UPDATE_VERSION={version}");
+    println!("cargo:rerun-if-env-changed=VODKA_SOURCE_COMMIT");
+    let commit = env::var("VODKA_SOURCE_COMMIT").unwrap_or_else(|_| "dev".into());
+    println!("cargo:rustc-env=VODKA_SOURCE_COMMIT={commit}");
     emit_shipped_shaders();
     tauri_build::build();
 }

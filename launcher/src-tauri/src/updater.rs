@@ -14,21 +14,37 @@ use tauri::{AppHandle, Emitter};
 use tempfile::NamedTempFile;
 use zip::ZipArchive;
 
-use crate::{config::Config, process};
+use crate::config::Config;
 
 mod history;
 mod install;
 pub use history::previous_releases;
 
 pub const REPO: &str = "skuza-oss/vodka";
-pub const CNF_REPO: &str = "C1yHAX/vodka";
 
-/// Only upstream builds use the Forgejo mirror when GitHub is unavailable.
+/// Read the release stamp without executing the configured runtime.
+pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
+    let file = File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_RELEASE_MEMBER {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_RELEASE_MEMBER + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 != meta.len() {
+        return None;
+    }
+    let stamp = history::build_stamp(&bytes).ok()?;
+    Some(std::str::from_utf8(stamp).ok()?.trim_end_matches(';').to_owned())
+}
+
+/// Where releases are published. GitHub is asked first; the mirror on
+/// git.gtahub.st (Forgejo, same release JSON shape) is used when GitHub
+/// cannot be reached or its download fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     GitHub,
     Mirror,
-    Cnf,
 }
 
 impl Source {
@@ -36,7 +52,6 @@ impl Source {
         match self {
             Source::GitHub => "GitHub",
             Source::Mirror => "git.gtahub.st",
-            Source::Cnf => CNF_REPO,
         }
     }
 
@@ -44,7 +59,6 @@ impl Source {
         match self {
             Source::GitHub => "https://api.github.com/repos/skuza-oss/vodka/releases",
             Source::Mirror => "https://git.gtahub.st/api/v1/repos/skuza/vodka/releases",
-            Source::Cnf => "https://api.github.com/repos/C1yHAX/vodka/releases",
         }
     }
 
@@ -52,21 +66,12 @@ impl Source {
         match self {
             Source::GitHub => format!("https://github.com/{REPO}/releases"),
             Source::Mirror => "https://git.gtahub.st/skuza/vodka/releases".to_owned(),
-            Source::Cnf => format!("https://github.com/{CNF_REPO}/releases"),
         }
     }
 }
 pub const ASSET_NAME: &str = "vodka-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
-pub const CURRENT_VERSION: &str = env!("VODKA_UPDATE_VERSION");
-
-pub fn primary_source() -> Source {
-    if CURRENT_VERSION == env!("CARGO_PKG_VERSION") {
-        Source::GitHub
-    } else {
-        Source::Cnf
-    }
-}
+pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const MAX_RELEASE_ZIP: u64 = 256 * 1024 * 1024;
 const MAX_RELEASE_MEMBER: u64 = 128 * 1024 * 1024;
@@ -81,11 +86,9 @@ pub struct UpdateInfo {
     pub release_url: String,
     pub notes: String,
     pub asset_url: Option<String>,
-    #[serde(skip)]
-    asset_name: String,
     pub asset_size: Option<u64>,
     pub checksums_url: Option<String>,
-    /// Host or fork shown in the update banner.
+    /// Which release host this came from ("GitHub" or "git.gtahub.st").
     pub source: String,
 }
 
@@ -264,23 +267,8 @@ fn allowed_update_url(url: &str) -> bool {
     )
 }
 
-fn http_client(timeout: Duration, source: Source) -> Result<Client> {
-    let mut builder = Client::builder();
-    if source == Source::Cnf {
-        // Metadata and asset URLs start at the pinned repository. ZIP and
-        // checksum downloads can redirect to GitHub's signed asset hosts.
-        builder = builder.redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let url = attempt.url();
-            if attempt.previous().len() <= 5 && url.scheme() == "https"
-                && matches!(url.host_str(), Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com"))
-            {
-                attempt.follow()
-            } else {
-                attempt.stop()
-            }
-        }));
-    }
-    builder
+fn http_client(timeout: Duration) -> Result<Client> {
+    Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
         .user_agent(format!("VODKA-Launcher/{CURRENT_VERSION}"))
@@ -313,11 +301,8 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-/// The upstream mirror must never supply metadata or files to a fork build.
+/// The latest release, from GitHub or, when GitHub fails, from the mirror.
 pub fn check() -> Result<UpdateInfo> {
-    if primary_source() == Source::Cnf {
-        return check_source(Source::Cnf);
-    }
     match check_source(Source::GitHub) {
         Ok(info) => Ok(info),
         Err(github) => check_source(Source::Mirror).map_err(|mirror| {
@@ -328,16 +313,6 @@ pub fn check() -> Result<UpdateInfo> {
 
 fn check_source(source: Source) -> Result<UpdateInfo> {
     history::release(source, None)
-}
-
-fn cnf_asset_name(tag: &str) -> Option<String> {
-    let version = parse_semver(tag)?;
-    let revision = version.pre.strip_prefix("cnf.")?.parse::<u32>().ok()?;
-    let base = format!("{}.{}.{}", version.major, version.minor, version.patch);
-    if revision == 0 || tag != format!("v{base}-cnf.{revision}") {
-        return None;
-    }
-    Some(format!("vodka-cnf-{base}-{revision}-win64.zip"))
 }
 
 fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, bytes: u64, total: Option<u64>) {
@@ -361,7 +336,7 @@ fn download_verified_zip(
     let asset_url = info
         .asset_url
         .as_deref()
-        .with_context(|| format!("Release is missing {}", info.asset_name))?;
+        .context("Release is missing vodka-win64.zip")?;
     ensure!(
         allowed_update_url(asset_url),
         "Refusing download from an unknown host"
@@ -393,9 +368,8 @@ fn download_verified_zip(
         sums_resp.status()
     );
     let sums_text = history::response_text(sums_resp, 64 * 1024).context("Reading SHA256SUMS.txt")?;
-    let asset_name = &info.asset_name;
-    let expected_hash = parse_checksum(&sums_text, asset_name)
-        .with_context(|| format!("SHA256SUMS.txt did not contain a SHA-256 entry for {asset_name}"))?;
+    let expected_hash = parse_checksum(&sums_text, ASSET_NAME)
+        .with_context(|| format!("SHA256SUMS.txt did not contain a SHA-256 entry for {ASSET_NAME}"))?;
 
     emit_progress(
         app,
@@ -407,7 +381,7 @@ fn download_verified_zip(
     let mut response = client
         .get(asset_url)
         .send()
-        .with_context(|| format!("Downloading {asset_name}"))?;
+        .context("Downloading vodka-win64.zip")?;
     ensure!(
         response.status().is_success(),
         "Update download returned HTTP {}",
@@ -468,7 +442,7 @@ fn download_verified_zip(
     let actual_hash = format!("{:x}", hasher.finalize());
     ensure!(
         actual_hash.eq_ignore_ascii_case(&expected_hash),
-        "SHA-256 mismatch for {asset_name}: expected {expected_hash}, got {actual_hash}"
+        "SHA-256 mismatch for {ASSET_NAME}: expected {expected_hash}, got {actual_hash}"
     );
 
     Ok(temp)
@@ -496,7 +470,7 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
     match (first, second) {
         (
             "vodka.exe" | "larp.exe" | "vodka-launcher.exe" | "LICENSE" | "README.md"
-            | "CHANGELOG.md" | "FORK-NOTES.md",
+            | "CHANGELOG.md",
             None,
         ) => Some(clean),
         ("linux", Some(file))
@@ -508,7 +482,6 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
         ("scripts", Some(file)) if file.as_os_str() == "get-runtimes.ps1" && iter.next().is_none() => Some(clean),
         ("licenses", Some(file)) if iter.next().is_none() && matches!(
             file.as_os_str().to_str()?, "D3D12MA-LICENSE.txt" | "D3D12MA-NOTICES.txt" | "VI-Ultrawide-CREDITS.txt"
-            | "DEPENDENCIES.txt" | "opus-COPYING.txt" | "libdeflate-COPYING.txt"
         ) => Some(clean),
         ("shader-replace", Some(file)) => {
             let name = file.as_os_str().to_str()?;
@@ -527,11 +500,8 @@ fn allowed_release_entry(raw: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-fn apply_archive(archive_file: File, install_dir: &Path, cnf_version: Option<&str>) -> Result<(Option<Vec<u8>>, bool)> {
+fn apply_archive(archive_file: File, install_dir: &Path) -> Result<(Option<Vec<u8>>, bool)> {
     let package = install::unpack(archive_file, None)?;
-    if let Some(version) = cnf_version {
-        package.check_cnf(version)?;
-    }
     install::apply(package, install_dir, None, |_| Ok(()))
 }
 
@@ -561,6 +531,10 @@ impl CloseGate {
 }
 
 static CLOSE_GATE: CloseGate = CloseGate(std::sync::Mutex::new(false));
+
+pub(crate) fn begin_file_transaction() -> Result<std::sync::MutexGuard<'static, bool>> {
+    CLOSE_GATE.begin_install()
+}
 
 pub fn begin_close() -> bool {
     CLOSE_GATE.begin_close()
@@ -611,6 +585,9 @@ impl UpdateTarget<'_> {
             self.root()? == original_root,
             "Could not determine VODKA install directory"
         );
+        // A different user's portable launcher can share either directory.
+        // Hold both locks through replacement, restart and any rollback.
+        let _installation = crate::instance::lock_install_pair(original_root, self.current)?;
         install::apply(package, original_root, Some(self.current), |_| {
             // The journal replaces this exact executable too. Relaunch it so
             // portable paths and renamed launchers retain their .old cleanup.
@@ -622,12 +599,11 @@ impl UpdateTarget<'_> {
 }
 
 /// Resolve the selected tag again. Only the official release hosts determine what to install.
-pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, version: Option<&str>, expected_version: &str) -> Result<UpdateInfo> {
+pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, version: Option<&str>) -> Result<UpdateInfo> {
     let mut info = match version {
         Some(tag) => history::rollback(tag)?,
         None => check()?,
     };
-    ensure!(info.latest_version == expected_version, "Release changed. Check for updates again.");
     if version.is_none() && !info.update_available {
         bail!("VODKA v{} is already up to date", info.current_version);
     }
@@ -641,15 +617,11 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     };
     let install_dir = target.root()?;
 
-    let client = http_client(Duration::from_secs(300), primary_source())?;
+    let client = http_client(Duration::from_secs(300))?;
     let download = |info: &UpdateInfo| -> Result<install::Package> {
         let temp = download_verified_zip(app, &client, info, &install_dir)?;
         let archive = temp.reopen().context("Reopening downloaded update archive")?;
-        let package = install::unpack(archive, version)?;
-        if primary_source() == Source::Cnf {
-            package.check_cnf(&info.latest_version)?;
-        }
-        Ok(package)
+        install::unpack(archive, version)
     };
     let package = match download(&info) {
         Ok(package) => package,
@@ -672,7 +644,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         Err(error) => return Err(error),
     };
 
-    let transaction = CLOSE_GATE.begin_install()?;
+    let transaction = begin_file_transaction()?;
     emit_progress(
         app,
         "installing",
@@ -680,6 +652,8 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
         0,
         None,
     );
+    crate::save_import::before_update(base, &info.latest_version)
+        .context("Backing up saves before installing the update")?;
     target.apply(&install_dir, package, |exe| {
         emit_progress(
             app,
@@ -688,10 +662,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
             0,
             None,
         );
-        process::command(exe)
-            .spawn()
-            .with_context(|| format!("Relaunching {}", exe.display()))?;
-        Ok(())
+        crate::instance::restart(app, exe)
     })?;
     drop(transaction);
     app.exit(0);
@@ -771,90 +742,6 @@ mod tests {
     use super::*;
     use zip::write::SimpleFileOptions;
 
-    fn cnf_release(tag: &str, filename: &str) -> GitHubRelease {
-        let assets = [filename, "vodka-cnf-0.6.3-2-source.zip", CHECKSUMS_NAME]
-            .into_iter()
-            .map(|name| GitHubAsset {
-                name: name.into(),
-                browser_download_url: format!("https://github.com/{CNF_REPO}/releases/download/{tag}/{name}"),
-                size: 100,
-            })
-            .collect();
-        GitHubRelease {
-            tag_name: tag.into(),
-            name: None,
-            body: None,
-            html_url: format!("https://github.com/{CNF_REPO}/releases/tag/{tag}"),
-            draft: false,
-            prerelease: false,
-            assets,
-        }
-    }
-
-    #[test]
-    fn cnf_updates_compare_revisions_and_use_the_exact_windows_asset() {
-        for (tag, filename, newer) in [
-            ("v0.6.3-cnf.1", "vodka-cnf-0.6.3-1-win64.zip", false),
-            ("v0.6.3-cnf.2", "vodka-cnf-0.6.3-2-win64.zip", true),
-            ("v0.6.2-cnf.99", "vodka-cnf-0.6.2-99-win64.zip", false),
-            ("v0.7.0-cnf.1", "vodka-cnf-0.7.0-1-win64.zip", true),
-            ("v0.6.4-cnf.1", "vodka-cnf-0.6.4-1-win64.zip", true),
-        ] {
-            let info = history::info_for(Source::Cnf, cnf_release(tag, filename), None, "0.6.3-cnf.1").unwrap();
-            assert_eq!(info.update_available, newer);
-            assert_eq!(info.asset_name, filename);
-            assert_eq!(info.source, "C1yHAX/vodka");
-            let hash = "b".repeat(64);
-            let sums = format!("{}  source.zip\n{hash}  {filename}\n", "a".repeat(64));
-            assert_eq!(parse_checksum(&sums, &info.asset_name), Some(hash));
-        }
-        assert!(is_newer("0.6.3-cnf.9", "0.6.3-cnf.10"));
-        assert!(!is_newer("0.6.3-cnf.10", "0.6.3-cnf.9"));
-    }
-
-    #[test]
-    fn cnf_rejects_upstream_drafts_wrong_assets_and_incomplete_releases() {
-        for tag in ["v0.6.3", "v0.7.0", "v0.6.3-cnf.0", "v0.6.3-cnf.02", "v0.6.3-cnf.2+local", "v0.6.3-beta.1"] {
-            assert!(cnf_asset_name(tag).is_none());
-        }
-        let valid = || cnf_release("v0.6.3-cnf.2", "vodka-cnf-0.6.3-2-win64.zip");
-        let rejects = |r| assert!(history::info_for(Source::Cnf, r, None, "0.6.3-cnf.1").is_err());
-        rejects(GitHubRelease { draft: true, ..valid() });
-        rejects(GitHubRelease { prerelease: true, ..valid() });
-        rejects(cnf_release("v0.6.3-cnf.2", "vodka-win64.zip"));
-        let mut no_sums = valid();
-        no_sums.assets.pop();
-        rejects(no_sums);
-        for i in [0, 2] {
-            let mut foreign = valid();
-            let url = &mut foreign.assets[i].browser_download_url;
-            *url = url.replace(CNF_REPO, REPO);
-            rejects(foreign);
-        }
-    }
-
-    #[test]
-    fn cnf_archive_requires_the_expected_launcher_before_replacing_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let exe = dir.path().join("vodka.exe");
-        fs::write(&exe, "original").unwrap();
-        for version in ["0.6.3", "0.6.3-cnf.1", "0.6.3-cnf.2"] {
-            let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
-            writer.start_file("vodka.exe", SimpleFileOptions::default()).unwrap();
-            writer.write_all(b"new").unwrap();
-            writer.start_file("vodka-launcher.exe", SimpleFileOptions::default()).unwrap();
-            write!(writer, "VODKA-UPDATE:{version};").unwrap();
-            let result = apply_archive(writer.finish().unwrap(), dir.path(), Some("0.6.3-cnf.2"));
-            if version == "0.6.3-cnf.2" {
-                assert!(result.unwrap().0.is_some());
-                assert_eq!(fs::read(&exe).unwrap(), b"new");
-            } else {
-                assert!(result.is_err());
-                assert_eq!(fs::read(&exe).unwrap(), b"original");
-            }
-        }
-    }
-
     fn update_package() -> install::Package {
         let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         for name in ["vodka.exe", "vodka-launcher.exe"] {
@@ -912,6 +799,33 @@ mod tests {
     }
 
     #[test]
+    fn shared_install_cannot_be_replaced_while_either_directory_is_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        let current = base.join("launcher.exe");
+        let runtime = base.join("runtime");
+        fs::create_dir(&runtime).unwrap();
+        let core = runtime.join("vodka.exe");
+        fs::write(&current, b"launcher").unwrap();
+        fs::write(&core, b"core").unwrap();
+        let target = UpdateTarget { base, current: &current, selected: &core, rollback: false };
+        let root = target.root().unwrap();
+        for busy in [base, runtime.as_path()] {
+            let _playing = crate::instance::lock_install(busy).unwrap();
+            let error = target.apply(&root, update_package(), |_| panic!("restarted")).unwrap_err();
+            assert!(error.to_string().contains("already in use"));
+            assert_eq!(fs::read(&current).unwrap(), b"launcher");
+            assert_eq!(fs::read(&core).unwrap(), b"core");
+        }
+        target.apply(&root, update_package(), |_| {
+            assert!(crate::instance::lock_install(base).is_err());
+            assert!(crate::instance::lock_install(&runtime).is_err());
+            Ok(())
+        }).unwrap();
+        assert!(crate::instance::lock_install(&runtime).is_ok());
+    }
+
+    #[test]
     fn update_target_empty_selection_keeps_renamed_launcher_on_update_and_rollback() {
         for rollback in [false, true] {
             let dir = tempfile::tempdir().unwrap();
@@ -933,48 +847,6 @@ mod tests {
             assert_eq!(fs::read(base.join("vodka-launcher.exe")).unwrap(), b"replacement");
             assert!(!base.join("launcher-config.json").exists());
         }
-    }
-
-    #[test]
-    fn update_channel_follows_the_build() {
-        if CURRENT_VERSION.contains("-cnf.") {
-            assert_eq!(primary_source(), Source::Cnf);
-            assert_eq!(primary_source().api(), "https://api.github.com/repos/C1yHAX/vodka/releases");
-            assert!(cnf_asset_name(&format!("v{CURRENT_VERSION}")).is_some());
-        } else {
-            assert_eq!(primary_source(), Source::GitHub);
-            assert_eq!(primary_source().api(), "https://api.github.com/repos/skuza-oss/vodka/releases");
-        }
-    }
-
-    /// Metadata only. Run with VODKA_CNF_REVISION set and a published release.
-    #[test]
-    #[ignore]
-    fn check_live_cnf_release() {
-        assert_eq!(primary_source(), Source::Cnf);
-        let info = check().unwrap();
-        assert_eq!(info.source, CNF_REPO);
-        println!("{} -> {} | {} | update={}", info.current_version, info.latest_version,
-                 info.asset_name, info.update_available);
-    }
-
-    /// Verify a local package in an isolated folder without launching it.
-    #[test]
-    #[ignore]
-    fn check_local_cnf_package() {
-        let path = PathBuf::from(std::env::var_os("VODKA_TEST_CNF_ZIP").unwrap());
-        let expected = cnf_asset_name(&format!("v{CURRENT_VERSION}")).unwrap();
-        assert_eq!(path.file_name().unwrap().to_str().unwrap(), expected);
-        let sums = fs::read_to_string(path.with_file_name(CHECKSUMS_NAME)).unwrap();
-        let hash = format!("{:x}", Sha256::digest(fs::read(&path).unwrap()));
-        assert_eq!(parse_checksum(&sums, &expected), Some(hash));
-        let dir = tempfile::tempdir().unwrap();
-        let settings = dir.path().join("bindings.ini");
-        fs::write(&settings, "Sprint = Shift\n").unwrap();
-        let (launcher, core) = apply_archive(File::open(path).unwrap(), dir.path(), Some(CURRENT_VERSION)).unwrap();
-        assert!(core && launcher.is_some());
-        assert!(dir.path().join("vodka.exe").is_file());
-        assert_eq!(fs::read_to_string(settings).unwrap(), "Sprint = Shift\n");
     }
 
     #[test]
@@ -1128,7 +1000,7 @@ mod tests {
                 writer.start_file("vodka.exe", options).unwrap();
                 writer.write_all(bytes.as_bytes()).unwrap();
             }
-            assert!(apply_archive(writer.finish().unwrap(), dir.path(), None).is_err());
+            assert!(apply_archive(writer.finish().unwrap(), dir.path()).is_err());
             assert_eq!(fs::read(&exe).unwrap(), b"installed");
             assert_eq!(fs::read(&readme).unwrap(), b"original");
         }
@@ -1155,7 +1027,7 @@ mod tests {
         let mut file = zip.into_inner();
         file.seek(SeekFrom::Start(offset)).unwrap();
         file.write_all(b"partial").unwrap();
-        let err = apply_archive(file, dir.path(), None).unwrap_err();
+        let err = apply_archive(file, dir.path()).unwrap_err();
         assert!(err.to_string().contains("get-runtimes.ps1"));
         assert_eq!(fs::read(core).unwrap(), b"installed");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -1167,9 +1039,52 @@ mod tests {
         let mut writer = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         writer.start_file("larp.exe", SimpleFileOptions::default()).unwrap();
         writer.write_all(b"legacy").unwrap();
-        let (launcher, migrated) = apply_archive(writer.finish().unwrap(), dir.path(), None).unwrap();
+        let (launcher, migrated) = apply_archive(writer.finish().unwrap(), dir.path()).unwrap();
         assert!(launcher.is_none() && !migrated);
         assert_eq!(fs::read(dir.path().join("larp.exe")).unwrap(), b"legacy");
+    }
+
+    #[test]
+    fn promoted_sidecars_install_restore_on_failure_and_retire_on_downgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let stem = "shader-replace/2dc364df5d3278b8.compute";
+        let sidecars = ["cbvs", "srvs", "tsrvs", "tuavs"].map(|ext| format!("{stem}.{ext}"));
+        let package = |promoted: bool| {
+            let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+            let mut add = |name: &str| {
+                zip.start_file(name, SimpleFileOptions::default()).unwrap();
+                zip.write_all(name.as_bytes()).unwrap();
+            };
+            add("vodka.exe");
+            add("vodka-launcher.exe");
+            add(&format!("{stem}.dxil"));
+            if promoted {
+                for name in &sidecars {
+                    assert!(allowed_release_entry(name).is_some());
+                    assert!(allowed_release_entry(&format!("{name}.bak")).is_none());
+                    add(name);
+                }
+            }
+            install::unpack(zip.finish().unwrap(), None).unwrap()
+        };
+        install::apply(package(true), root, None, |_| Ok(())).unwrap();
+        for name in &sidecars {
+            assert_eq!(fs::read(root.join(name)).unwrap(), name.as_bytes());
+        }
+        let current = root.join("vodka-launcher.exe");
+        fs::write(&current, b"running launcher").unwrap();
+        let failed = install::apply(package(false), root, Some(&current), |_| {
+            assert!(sidecars.iter().all(|name| !root.join(name).exists()));
+            anyhow::bail!("restart failed")
+        });
+        assert!(failed.unwrap_err().to_string().contains("restart failed"));
+        for name in &sidecars {
+            assert_eq!(fs::read(root.join(name)).unwrap(), name.as_bytes());
+        }
+        install::apply(package(false), root, None, |_| Ok(())).unwrap();
+        assert!(sidecars.iter().all(|name| !root.join(name).exists()));
+        assert!(root.join(format!("{stem}.dxil")).is_file());
     }
 
     #[test]
@@ -1208,7 +1123,7 @@ mod tests {
         }
 
         let (launcher, installed_vodka) =
-            apply_archive(File::open(&zip_path).unwrap(), dir.path(), None).unwrap();
+            apply_archive(File::open(&zip_path).unwrap(), dir.path()).unwrap();
         assert!(installed_vodka);
         assert_eq!(launcher.as_deref(), Some(b"NEW-LAUNCHER".as_slice()));
         assert_eq!(fs::read(dir.path().join("vodka.exe")).unwrap(), b"NEW-VODKA-CORE");

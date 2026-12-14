@@ -10,17 +10,8 @@ fn stable(tag: &str) -> Option<SemVer> {
     (tag == format!("v{}.{}.{}", version.major, version.minor, version.patch)).then_some(version)
 }
 
-fn channel_version(source: Source, tag: &str) -> Option<SemVer> {
-    if source == Source::Cnf {
-        cnf_asset_name(tag)?;
-        parse_semver(tag)
-    } else {
-        stable(tag)
-    }
-}
-
-fn rollback_version(source: Source, tag: &str) -> Result<SemVer> {
-    let version = channel_version(source, tag).context("Choose a release from this update channel")?;
+fn rollback_version(tag: &str) -> Result<SemVer> {
+    let version = stable(tag).context("Choose a stable release tag such as v0.6.2")?;
     ensure!(
         version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
             && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
@@ -44,9 +35,9 @@ pub(super) fn response_text(response: reqwest::blocking::Response, limit: u64) -
 }
 
 fn fetch<T: DeserializeOwned>(source: Source, suffix: &str) -> Result<T> {
-    let client = http_client(Duration::from_secs(20), source)?;
+    let client = http_client(Duration::from_secs(20))?;
     let mut request = client.get(format!("{}{suffix}", source.api()));
-    if source != Source::Mirror {
+    if source == Source::GitHub {
         request = request
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28");
@@ -67,13 +58,9 @@ fn fetch<T: DeserializeOwned>(source: Source, suffix: &str) -> Result<T> {
 }
 
 fn info(source: Source, release: GitHubRelease, requested: Option<&str>) -> Result<UpdateInfo> {
-    info_for(source, release, requested, CURRENT_VERSION)
-}
-
-pub(super) fn info_for(source: Source, release: GitHubRelease, requested: Option<&str>, current: &str) -> Result<UpdateInfo> {
     let tag = release.tag_name.as_str();
     ensure!(
-        !release.draft && !release.prerelease && channel_version(source, tag).is_some(),
+        !release.draft && !release.prerelease && stable(tag).is_some(),
         "Expected a stable release"
     );
     if let Some(expected) = requested {
@@ -104,12 +91,7 @@ pub(super) fn info_for(source: Source, release: GitHubRelease, requested: Option
         );
         Ok(file)
     };
-    let asset_name = if source == Source::Cnf {
-        cnf_asset_name(tag).context("Invalid CNF release tag")?
-    } else {
-        ASSET_NAME.to_owned()
-    };
-    let zip = asset(&asset_name)?;
+    let zip = asset(ASSET_NAME)?;
     let sums = asset(CHECKSUMS_NAME)?;
     ensure!(
         (1..=MAX_RELEASE_ZIP).contains(&zip.size) && (1..=65536).contains(&sums.size),
@@ -117,9 +99,8 @@ pub(super) fn info_for(source: Source, release: GitHubRelease, requested: Option
     );
     let latest_version = tag[1..].to_owned();
     Ok(UpdateInfo {
-        current_version: current.to_owned(),
-        asset_name,
-        update_available: is_newer(current, &latest_version),
+        current_version: CURRENT_VERSION.to_owned(),
+        update_available: is_newer(CURRENT_VERSION, &latest_version),
         latest_version,
         release_name: release
             .name
@@ -137,7 +118,7 @@ pub(super) fn info_for(source: Source, release: GitHubRelease, requested: Option
 pub(super) fn release(source: Source, tag: Option<&str>) -> Result<UpdateInfo> {
     let suffix = match tag {
         Some(tag) => {
-            ensure!(channel_version(source, tag).is_some(), "Invalid release tag");
+            ensure!(stable(tag).is_some(), "Invalid release tag");
             format!("/tags/{tag}")
         }
         None => "/latest".to_owned(),
@@ -146,11 +127,7 @@ pub(super) fn release(source: Source, tag: Option<&str>) -> Result<UpdateInfo> {
 }
 
 pub(super) fn rollback(tag: &str) -> Result<UpdateInfo> {
-    let source = primary_source();
-    rollback_version(source, tag)?;
-    if source == Source::Cnf {
-        return release(source, Some(tag));
-    }
+    rollback_version(tag)?;
     release(Source::GitHub, Some(tag)).or_else(|github| {
         release(Source::Mirror, Some(tag)).map_err(|mirror| {
             anyhow!("Could not verify {tag}. GitHub: {github:#}. Mirror: {mirror:#}")
@@ -161,7 +138,7 @@ pub(super) fn rollback(tag: &str) -> Result<UpdateInfo> {
 fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
     let mut versions = std::collections::BTreeMap::new();
     for release in releases {
-        if let Ok(version) = rollback_version(source, &release.tag_name)
+        if let Ok(version) = rollback_version(&release.tag_name)
             && let Ok(info) = info(source, release, None)
         {
             versions.entry(version).or_insert(info);
@@ -172,16 +149,13 @@ fn eligible(source: Source, releases: Vec<GitHubRelease>) -> Vec<UpdateInfo> {
 
 fn list(source: Source) -> Result<Vec<UpdateInfo>> {
     let suffix = match source {
-        Source::GitHub | Source::Cnf => "?per_page=100",
+        Source::GitHub => "?per_page=100",
         Source::Mirror => "?limit=100",
     };
     Ok(eligible(source, fetch(source, suffix)?))
 }
 
 pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
-    if primary_source() == Source::Cnf {
-        return list(Source::Cnf);
-    }
     list(Source::GitHub).or_else(|github| {
         list(Source::Mirror).map_err(|mirror| {
             anyhow!("Could not list releases. GitHub: {github:#}. Mirror: {mirror:#}")
@@ -191,7 +165,7 @@ pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
 
 // The checksum authenticates the ZIP against the release metadata. Check the
 // actual payload as well to catch mislabelled or mixed release artifacts.
-fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
+pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
     ensure!(exe.starts_with(b"MZ"), "Not a VODKA executable");
     let mut stamp = None;
     for (offset, _) in exe.iter().enumerate().filter(|(_, b)| **b == b'V') {
@@ -224,9 +198,7 @@ pub(super) fn launcher_backup(bytes: &[u8]) -> bool {
 }
 
 pub(super) fn verify_pair(tag: &str, core: &[u8], launcher: &[u8]) -> Result<()> {
-    // The channel is pinned by rollback() before any network request.
-    let channel = if cnf_asset_name(tag).is_some() { Source::Cnf } else { Source::GitHub };
-    let version = rollback_version(channel, tag)?;
+    let version = rollback_version(tag)?;
     ensure!(
         build_stamp(core)? == build_stamp(launcher)?,
         "Launcher and runner builds do not match"
@@ -287,12 +259,9 @@ mod tests {
             "v999.0.0",
             &format!("v{CURRENT_VERSION}"),
         ] {
-            assert!(rollback_version(Source::GitHub, tag).is_err(), "{tag}");
+            assert!(rollback_version(tag).is_err(), "{tag}");
         }
-        assert!(rollback_version(Source::GitHub, "v0.4.15").is_ok());
-        assert!(rollback_version(Source::Cnf, "v0.6.3-cnf.1").is_ok());
-        assert!(rollback_version(Source::Cnf, "v0.6.3").is_err());
-        assert!(rollback_version(Source::GitHub, "v0.6.3-cnf.1").is_err());
+        assert!(rollback_version("v0.4.15").is_ok());
     }
 
     #[test]

@@ -1,27 +1,15 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { setImmediate as tick } from 'node:timers/promises'
 import { Script } from 'node:vm'
 import ts from 'typescript'
+import { launcherScript, statements } from './launcher-source.mjs'
 
 // Run the actual bindings handlers against a simulated read-only game folder.
-const src = ts.createSourceFile('main.ts', readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest)
-const names = ['bindingPaths', 'applyBindings', 'refreshBindings', 'persistBindings']
-const handlers = src.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
+const names = ['bindingPaths', 'applyBindings', 'switchScheme', 'refreshBindings', 'persistBindings', 'showProcessResult', 'handleProcessStatus']
+const handlers = statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(handlers.length, names.length)
-let statusHandler
-function findStatus(node) {
-  if (ts.isCallExpression(node) && node.expression.getText(src) === 'listen' && node.arguments[0]?.text === 'process-status') {
-    statusHandler = node.arguments[1].getText(src)
-  }
-  ts.forEachChild(node, findStatus)
-}
-findStatus(src)
-assert.ok(statusHandler)
-const script = new Script(ts.transpileModule(handlers.map(node => node.getText(src)).join('\n') + '\nvar onStatus = ' + statusHandler, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
-}).outputText, { filename: 'main.ts:bindings' })
+const script = new Script(launcherScript(handlers.map(node => node.getText()).join('\n')), { filename: 'launcher:bindings' })
 
 function fixture() {
   const paths = { gameDir: 'game', dataDir: 'data', bindings: '' }
@@ -34,7 +22,7 @@ function fixture() {
     tab: 'Settings', settingsTab: 'keybinds', savingCount: 0, structuredClone, t: String,
     process: { active: true }, stopping: false, telemetry: {}, setNotice() {}, updateChrome() {}, refreshSettings() {},
     el: id => id === 'kb-toolbar-path' ? toolbar : null,
-    window: { clearTimeout() {} }, updateSyncPill() {}, flashSaved() {}, drawSettingsTabContent() {},
+    window: { clearTimeout() {} }, updateSyncPill() {}, flashSaved() {}, drawSettingsTabContent() {}, syncSettingsCounts() {},
     saveConfig() { saved.push(paths.bindings) }, reportSaveFailure(error) { state.failure = error },
     invoke(command, { bindingsPath, gameDir, dataDir, expected }) {
       calls.push([command, bindingsPath, gameDir, dataDir, structuredClone(expected)])
@@ -100,7 +88,7 @@ test('Play ending reloads the F10 mapping before an unrelated edit', async () =>
     calls.push([command, structuredClone(args)])
     return { source: { path: 'data/bindings.ini', digest: 'f10' }, bindings: { keys: { A: ['X'] } }, error: null }
   }
-  state.onStatus({ payload: { kind: 'play', active: false } })
+  state.handleProcessStatus({ kind: 'play', active: false })
   await tick()
   state.bindingsState.keys.B = ['C']
   await state.persistBindings()
@@ -131,4 +119,37 @@ test('only a loaded revision can be reset, including a file that failed to parse
   assert.deepEqual(calls[0], [
     'reset_bindings', '', 'game', 'data', { path: 'game/bindings.ini', digest: 'invalid' },
   ])
+})
+
+test('scheme changes wait for writes and reject a running game or stale data', async () => {
+  const { state: s, calls } = fixture()
+  s.document = { querySelector: () => null }
+  await s.refreshBindings()
+  await s.switchScheme('classic')
+  assert.equal(calls.length, 1)
+  s.process.active = false
+  const pending = Promise.withResolvers()
+  s.flushPendingWrites = () => pending.promise
+  const first = s.switchScheme('classic')
+  assert.equal(s.switchingScheme, true)
+  await s.switchScheme('classic')
+  assert.equal(calls.length, 1)
+  s.bindingsSource.digest = 'fresh'
+  const sent = []
+  s.invoke = (command, args) => {
+    sent.push({ command, args })
+    return { source: args.expected, bindings: s.bindingsState, scheme: args.to, gameScheme: args.to }
+  }
+  pending.resolve()
+  await first
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].command, 'switch_scheme')
+  assert.equal(sent[0].args.expected.digest, 'fresh')
+  assert.equal(s.scheme, 'classic')
+  assert.equal(s.gameScheme, 'classic')
+  s.invoke = () => Promise.reject('bindings-changed')
+  await s.switchScheme('standard')
+  assert.equal(s.bindingsState, undefined)
+  assert.equal(s.switchingScheme, false)
+  assert.match(s.bindingsError, /changed on disk/)
 })
