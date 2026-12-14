@@ -162,7 +162,11 @@ New profiles use **W/S** for throttle, **Num8/Num5** for pitch, **Q/E** or **A/D
 
 Neue Profile verwenden **W/S** für Schub, **Num8/Num5** zum Senken und Heben der Nase, **Q/E** oder **A/D** zum Drehen, **Num4/Num6** zum Rollen und **G** für das Fahrwerk. Bestehende Belegungen bleiben erhalten, einschließlich **Umschalt/Strg** für die Nicksteuerung in Originalprofilen. Schub und Fahrwerk bleiben auch in der Schnellnavigation verfügbar. Wenn **E** die Hupe betätigt, verwenden Sie bei der voreingestellten Belegung die **rechte Pfeiltaste** für das Steuerkreuz rechts.
 
-- **Live hotkeys:** `Ctrl+F5` toggle on-foot mode · `Ctrl+F6` release the cursor or restore camera control (both shortcuts show a three-second notice) · `F7` First-Person View · `F8` cycle vehicle camera auto-center (`auto` 1.5 s / `off` / `on`) · `[` / `]` live AimSensitivity · `F9` performance HUD · `F10` settings & live Controls · `Alt+Enter` borderless fullscreen toggle.
+- **Default hotkeys** · `Ctrl+F5` toggle on-foot mode · `Ctrl+F6` release the cursor or restore camera control (both shortcuts show a three-second notice) · `F7` First-Person View · `F8` cycle vehicle camera auto-center (`auto` 1.5 s / `off` / `on`) · `[` / `]` live AimSensitivity · `F9` performance HUD · `F10` settings & live Controls · `Alt+Enter` borderless fullscreen toggle.
+
+In **Settings → Mouse & Keyboard → In-game shortcuts**, choose separate shortcuts for on-foot mode and cursor release. Use F1–F6, F11 or F12 alone or with Ctrl, Shift or both. Choose **Off** to disable a shortcut. Both controller schemes share these shortcuts.
+
+Unter **Einstellungen → Maus & Tastatur → Tastenkürzel im Spiel** können Sie den Fußgängermodus und die Mausfreigabe getrennt belegen. Wählen Sie F1–F6, F11 oder F12 allein, mit Strg, mit Umschalt oder mit beiden Zusatztasten. Mit **Aus** deaktivieren Sie das jeweilige Kürzel. Beide Steuerungsschemata verwenden dieselben Kürzel.
 
 ### Post-Processing & Screen Effects
 

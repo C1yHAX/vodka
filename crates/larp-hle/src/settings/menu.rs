@@ -799,7 +799,7 @@ fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'sta
             "Keyboard driving",
             if mnk::keyboard_driving_setting() { "on" } else { "off" }.to_owned(),
             "now",
-            "Use the vehicle and aircraft keys below. Ctrl+F5 toggles on-foot mode.",
+            "Use the vehicle and aircraft keys below. Set the on-foot shortcut in the launcher.",
         ),
         ControlRow::VehicleAutoCenter => (
             "Vehicle auto-center",
@@ -908,7 +908,8 @@ fn show_controls(s: &State) {
     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
         format!("Default: {}. Applies immediately and saves to bindings.ini.", mnk::CONTROLS[i].default_text)
     } else {
-        "Applies immediately and saves to bindings.ini. Hotkeys: Ctrl+F5 on-foot, Ctrl+F6 cursor, F8 auto-center, [/] sens.".to_owned()
+        let (foot, cursor) = mnk::mode_shortcut_labels();
+        format!("Saved to bindings.ini. On-foot mode ({foot}), cursor ({cursor}), F8 auto-center, [/] sens.")
     };
     let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
     effect.resize(EFFECT_ROWS, String::new());

@@ -1,5 +1,5 @@
 import { pinKeys, type Pin } from '../../runner-settings'
-import { flashSaved } from '../../feedback'
+import { flashSaved, setNotice } from '../../feedback'
 import { t } from '../../i18n'
 import { applyThemeToDocument, buildThemeForPreset, detectActivePreset, hasCustomTokenOverrides } from '../../palette'
 import { flushSettingWrites, saveConfig } from '../../persistence'
@@ -120,7 +120,10 @@ export async function resetSetting(key: string, hooks: ResetHooks): Promise<void
     views.renderPane()
     await saveConfig(t('Color Theme'))
   } else if (state.bindingsState) {
-    resetBinding(state.bindingsState, key, state.scheme)
+    if (!resetBinding(state.bindingsState, key, state.scheme)) {
+      setNotice(t('This shortcut is already in use.'), true)
+      return
+    }
     void persistBindings(t('Keybind saved'))
   }
   views.drawSettingsTabContent()
