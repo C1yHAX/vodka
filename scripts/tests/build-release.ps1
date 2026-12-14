@@ -163,6 +163,15 @@ try {
         } finally { $reader.Dispose() }
     } finally { $archive.Dispose() }
 
+    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' ($id + 'VODKA-UPDATE:1.2.3-cnf.10;')
+    Assert-PackageFailure 'Wrong launcher update channel'
+    & $packager -TargetDir $target -SkipBuild -SkipInstaller -CnfRevision 10
+    $cnfZip = Join-Path $fixture 'dist\cnf\vodka-cnf-1.2.3-10-win64.zip'
+    $cnfSums = [IO.File]::ReadAllText((Join-Path $fixture 'dist\cnf\SHA256SUMS.txt')).Trim()
+    if ($cnfSums -ne "$((Get-FileHash -LiteralPath $cnfZip).Hash)  vodka-cnf-1.2.3-10-win64.zip") {
+        throw 'Incorrect CNF package name or checksum.'
+    }
+    Set-FixtureFile 'target/launcher/release/larp-launcher.exe' $id
     # An old archive on disk must not join a Windows-only mirror upload.
     $linuxName = 'vodka-linux-x86_64.tar.gz'
     $linuxArchive = Join-Path $fixture "dist\$linuxName"

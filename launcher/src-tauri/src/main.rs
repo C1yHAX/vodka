@@ -70,6 +70,7 @@ struct Bootstrap {
     platform: platform::Capabilities,
     first_run: bool,
     app_version: String,
+    update_repo: Option<&'static str>,
     system_language: Option<String>,
     config: Config,
     config_path: PathBuf,
@@ -113,6 +114,7 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
         platform: platform::capabilities(&state.base, &config),
         first_run: first_run && notice.is_none(),
         app_version: updater::CURRENT_VERSION.to_owned(),
+        update_repo: (updater::primary_source() == updater::Source::Cnf).then_some(updater::CNF_REPO),
         system_language: config::system_language(),
         config,
         config_path,
@@ -414,6 +416,7 @@ fn launch_process(
     changes: Values,
 ) -> Reply<()> {
     guarded_start(state, config, |config| {
+        reply(updater::prepare_shader_pack(&config))?;
         reply(state.runner.start(app, &state.base, config, kind, changes))
     })
 }
@@ -528,13 +531,14 @@ async fn install_update(
     app: AppHandle,
     state: State<'_, Launcher>,
     larp_exe: PathBuf,
+    expected_version: String,
     version: Option<String>,
 ) -> Reply<updater::UpdateInfo> {
     platform::authorize_update()?;
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
         reply(freeze_for_update(&state, || {
-            updater::install_and_restart(&app, &state.base, &larp_exe, version.as_deref())
+            updater::install_and_restart(&app, &state.base, &larp_exe, version.as_deref(), &expected_version)
         }))
     })
     .await
@@ -689,7 +693,10 @@ fn open_cache_rejects_missing_or_relative_paths_without_creating_them() {
 /// The build's identity (`build.rs`), kept in the executable as
 /// `VODKA-BUILD-ID:<id>;` for scripts/build-release.ps1 to check.
 #[used]
-static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!(
+    "VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"),
+    ";VODKA-UPDATE:", env!("VODKA_UPDATE_VERSION"), ";"
+);
 
 fn startup_failure(app: &AppHandle, error: anyhow::Error) {
     let message = format!("{error:#}");

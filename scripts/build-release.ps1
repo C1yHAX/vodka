@@ -28,6 +28,9 @@ Shared <commit12>-<yyyyMMddHHmmss> identity. Required for a fresh -WithLinux bui
 With -SkipBuild the staged Windows executables provide the identity.
 .PARAMETER AllowDirty
 Packages a checkout with uncommitted changes, including untracked files (test builds only).
+.PARAMETER CnfRevision
+For C1yHAX/vodka only. Build revision N for vX.Y.Z-cnf.N in dist\cnf.
+Omit to use the normal upstream launcher and package names.
 .EXAMPLE
 .\scripts\build-release.ps1 -TargetDir F:\DevCaches\vodka-fat
 #>
@@ -41,6 +44,8 @@ param(
     [string]$LinuxLauncherSha256,
     [string]$BuildId,
     [switch]$AllowDirty,
+    [ValidateRange(1, 2147483647)]
+    [int]$CnfRevision,
     [switch]$Help
 )
 
@@ -219,6 +224,7 @@ if ($WithLinux) {
 
 $exe = Join-Path $TargetDir "$targetTriple\release\vodka.exe"
 $launcherExe = Join-Path $launcherTargetDir 'release\larp-launcher.exe'
+$updateVersion = if ($CnfRevision) { "$version-cnf.$CnfRevision" } else { $version }
 
 if ($SkipBuild) {
     foreach ($path in @($exe, $launcherExe)) {
@@ -282,11 +288,17 @@ if ($SkipBuild) {
         CARGO_ENCODED_RUSTFLAGS = $null
         CARGO_TARGET_DIR = $launcherTargetDir
         VODKA_BUILD_ID = $buildId
+        VODKA_CNF_REVISION = $(if ($CnfRevision) { "$CnfRevision" } else { $null })
     } { cargo build --release --locked }
 }
 
 Assert-BuildId 'vodka.exe' ([IO.File]::ReadAllBytes($exe)) $buildId
 Assert-BuildId 'vodka-launcher.exe' ([IO.File]::ReadAllBytes($launcherExe)) $buildId
+$launcherText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($launcherExe))
+if (($CnfRevision -or $launcherText -cmatch 'VODKA-UPDATE:\d+\.\d+\.\d+-cnf\.') -and
+    !$launcherText.Contains("VODKA-UPDATE:$updateVersion;")) {
+    throw "Wrong launcher update channel. Rebuild for v$updateVersion without -SkipBuild."
+}
 
 # build.rs writes shader output below the checkout, independent of CARGO_TARGET_DIR.
 $shaderSource = Join-Path $repo 'shaders\replace'
@@ -358,6 +370,10 @@ $zipName = "$package.zip"
 $setupName = 'VODKA-Setup.exe'
 $linuxName = 'vodka-linux-x86_64.tar.gz'
 $dist = Join-Path $repo 'dist'
+if ($CnfRevision) {
+    $dist = Join-Path $dist 'cnf'
+    $zipName = "vodka-cnf-$version-$CnfRevision-win64.zip"
+}
 $release = Join-Path $dist $package
 $stage = Join-Path $dist ('.release-' + [guid]::NewGuid().ToString('N') + '.part')
 $payload = Join-Path $stage $package
@@ -546,4 +562,4 @@ try {
 
 $installerNote = if ($makensis) { ", $(Join-Path $dist $setupName)" } else { '' }
 $linuxNote = if ($WithLinux) { ", $(Join-Path $dist $linuxName)" } else { '' }
-Write-Host "Wrote $(Join-Path $dist $zipName)$installerNote$linuxNote and SHA256SUMS.txt: v$version, build $buildId ($($shaderFiles.Count) shader files)."
+Write-Host "Wrote $(Join-Path $dist $zipName)$installerNote$linuxNote and SHA256SUMS.txt: v$updateVersion, build $buildId ($($shaderFiles.Count) shader files)."

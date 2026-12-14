@@ -8,6 +8,18 @@ pub(super) struct Package {
     vodka: bool,
 }
 
+impl Package {
+    pub(super) fn check_cnf(&self, version: &str) -> Result<()> {
+        let marker = format!("VODKA-UPDATE:{version};");
+        let launcher = self.launcher.as_deref().context("CNF launcher missing")?;
+        ensure!(
+            self.vodka && launcher.windows(marker.len()).any(|part| part == marker.as_bytes()),
+            "Expected the CNF launcher for {version}"
+        );
+        Ok(())
+    }
+}
+
 pub(super) fn unpack(archive_file: File, rollback: Option<&str>) -> Result<Package> {
     let mut archive = ZipArchive::new(archive_file).context("Opening downloaded ZIP archive")?;
     let mut entries: Vec<(PathBuf, Vec<u8>)> = Vec::new();

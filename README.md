@@ -238,6 +238,14 @@ With Python 3.10+ and a [PresentMon](https://github.com/GameTechDev/PresentMon) 
 
 To compare matched runs, use `python scripts/presentmon_stats.py after.csv --baseline before.csv`. The report includes both summaries and changes from the baseline. Higher FPS and lower frame times are improvements. Compare hitches per minute across different durations. The tool cannot verify that the scene, settings or cache state match.
 
+### CNF · Pipelines vorbereiten / Prepare pipelines
+
+**Deutsch** · Wählen Sie im Startmenü des Launchers **Nur Pipelines vorbereiten**, um bereits aufgezeichnete Grafikpipelines vor dem Spielen vorzubereiten. Beim ersten Start ist eventuell noch keine Historie vorhanden. Die Funktion erfordert eine deaktivierte verzögerte Pipeline-Kompilierung. Behalten Sie Ihren Cache beim Wechsel auf 0.7.2. Die CPU übersetzt Shader für das neue Format einmal neu.
+
+**English** · Choose **Prepare pipelines only** in the launcher’s Play menu to replay recorded pipelines before starting the game. A new installation may have no recorded history yet. The command requires lazy pipeline compilation to be off. Keep the existing cache when upgrading to 0.7.2. Shader translations rebuild once for the new format.
+
+CNF integrates contributions from [#1942](https://github.com/skuza-oss/vodka/pull/1942), [#2023](https://github.com/skuza-oss/vodka/pull/2023), [#1845](https://github.com/skuza-oss/vodka/pull/1845), [#1960](https://github.com/skuza-oss/vodka/pull/1960), [#2050](https://github.com/skuza-oss/vodka/pull/2050), [#2048](https://github.com/skuza-oss/vodka/pull/2048) and [#2098](https://github.com/skuza-oss/vodka/pull/2098).
+
 ## Diagnosing long frames
 
 For a repeatable GPU crash, enable **Settings → Advanced → GPU crash details** before launching again. This adds diagnostic overhead. Turn it off after collecting the log. Command-line users can set `LARP_D3D12_DRED=hw` for hardware breadcrumbs on supported devices.

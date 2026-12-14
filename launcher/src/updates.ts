@@ -22,7 +22,7 @@ function dismissUpdate(): void {
 }
 
 function updateBusy(): boolean {
-  return isBusyProcess() || state.runtimeBusy || state.modsBusy || !!state.setupBusy || state.updateInstalling
+  return isBusyProcess() || state.runtimeBusy || state.modsBusy || state.switchingScheme || !!state.setupBusy || state.updateInstalling
 }
 
 function releaseSummary(info: UpdateInfo): string {
@@ -61,6 +61,7 @@ function drawUpdateUi(): void {
     rail.innerHTML = `<bdi dir="ltr" class="rail-update-ver">v${esc(version)}</bdi><span class="rail-update-label">${esc(label)}</span>
       ${available ? `<span class="compact-update">${icons.download}<bdi dir="ltr">v${esc(available.latestVersion)}</bdi></span>` : ''}`
     rail.title = `VODKA v${version} · ${available ? t('Update v{0}', available.latestVersion) : label}`
+    if (state.boot.updateRepo) rail.title += ` · GitHub ${state.boot.updateRepo}`
     rail.setAttribute('aria-label', rail.title)
   }
   const review = el<HTMLButtonElement>('menu-update')
@@ -281,7 +282,7 @@ async function showPreviousVersions(): Promise<void> {
 async function installUpdate(version?: string): Promise<void> {
   if (state.boot?.platform?.updateMode === 'manual') return
   if (state.updateInstalling) return
-  if (state.modsBusy || state.setupBusy) {
+  if (state.modsBusy || state.setupBusy || state.switchingScheme) {
     setNotice(t('Wait for the current task to finish before updating.'), true)
     return
   }
@@ -293,12 +294,14 @@ async function installUpdate(version?: string): Promise<void> {
     setNotice(t('Wait for runtime installation to finish before updating.'), true)
     return
   }
+  const expectedVersion = version?.slice(1) ?? state.updateInfo?.latestVersion
+  if (state.updateChecking || !expectedVersion || (!version && !state.updateInfo?.updateAvailable)) return
   setUpdateEditingLocked(true)
   state.updateProgress = { stage: 'checking', message: 'Starting update…', bytes: 0, total: null }
   views.updateChrome()
   try {
     await flushPendingWrites()
-    await invoke<UpdateInfo>('install_update', { larpExe: state.config.paths.larpExe, version: version ?? null })
+    await invoke<UpdateInfo>('install_update', { larpExe: state.config.paths.larpExe, version: version ?? null, expectedVersion })
   } catch (error) {
     setUpdateEditingLocked(false)
     state.updateProgress = undefined

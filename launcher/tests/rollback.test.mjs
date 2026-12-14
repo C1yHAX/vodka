@@ -136,6 +136,7 @@ test('approval pins the selected tag across a concurrent latest check and waits 
   const request = s.requests[2]
   assert.equal(request.command, 'install_update')
   assert.equal(request.args.version, 'v0.5.5')
+  assert.equal(request.args.expectedVersion, '0.5.5')
   assert.equal(request.args.larpExe, core)
   assert.equal(s.updateInfo.latestVersion, '0.7.0')
   request.reject('fixture install failed')
@@ -207,9 +208,11 @@ test('a failed runner save cannot redirect a later update or unrelated write', a
   assert.equal(s.requests[2].args.config.paths.larpExe, core)
   s.requests[2].resolve()
   await unrelated
+  s.updateInfo = { updateAvailable: true, latestVersion: '0.7.2-cnf.1' }
   const update = s.installUpdate()
   await tick()
   assert.equal(s.requests[3].command, 'install_update')
+  assert.equal(s.requests[3].args.expectedVersion, '0.7.2-cnf.1')
   assert.equal(s.requests[3].args.larpExe, core)
   s.requests[3].resolve({})
   await update
