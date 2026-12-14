@@ -1,4 +1,4 @@
-import { bindingConflicts } from './settings/bindings'
+import { bindingConflicts, shortcutAvailable } from './settings/bindings'
 import { backendText } from '../backend-text'
 import {
   autoCenterOptions,
@@ -307,6 +307,13 @@ function commitCapturedKey(token: string): void {
   if (!state.capturingBind || !state.bindingsState) return
   const { action, index } = state.capturingBind
   state.capturingBind = null
+  // Function keys are sampled by the game even when Ctrl or Shift is held.
+  if (/^F\d+$/.test(token) && [state.bindingsState.onFootShortcut, state.bindingsState.cursorShortcut]
+    .some(chord => chord.split('+').at(-1) === token)) {
+    views.drawSettingsTabContent()
+    setNotice(t('This shortcut is already in use.'), true)
+    return
+  }
   const current = [...(state.bindingsState.keys[action] ?? [])]
   const existingIdx = current.findIndex(k => k.toLowerCase() === token.toLowerCase())
   // Replacing a slot with a key that already belongs to the same action
@@ -339,6 +346,30 @@ function renderBindingSwitch(key: keyof Bindings, label: string, description = '
         ${description ? `<p class="setting-desc">${tx(description)}</p>` : ''}
       </div>
       <div class="setting-control-cell">${renderSwitch('kb-bool', key, label, !fixed && Boolean(state.bindingsState?.[key]), fixed)}</div>
+    </div>`
+}
+
+function renderModeShortcut(b: Bindings, key: 'onFootShortcut' | 'cursorShortcut', label: string): string {
+  const values = ['Off', ...['', 'Ctrl+', 'Shift+', 'Ctrl+Shift+'].flatMap(prefix =>
+    [1, 2, 3, 4, 5, 6, 11, 12].map(n => `${prefix}F${n}`))]
+  const options = values.map(value => {
+    const name = value === 'Off' ? t('Off') : value.replace('Ctrl', t('Ctrl')).replace('Shift', t('Shift'))
+    const selected = b[key] === value
+    const disabled = !selected && !shortcutAvailable(b, key, value)
+    return `<option value="${value}"${selected ? ' selected' : ''}${disabled ? ' disabled' : ''}>${esc(name)}</option>`
+  }).join('')
+  return `
+    <div class="setting-row" data-row-key="${key}">
+      <div class="setting-info">
+        <div class="setting-label-row"><label class="setting-label" for="kb-${key}">${esc(label)}</label></div>
+        ${shortcutAvailable(b, key, b[key]) ? '' : `<p class="setting-desc">${tx('This shortcut is already in use.')}</p>`}
+      </div>
+      <div class="setting-control-cell">
+        <div class="select-wrap">
+          <select class="select-native" id="kb-${key}" data-kb-shortcut="${key}">${options}</select>
+          <span class="select-chevron">${icons.chevron}</span>
+        </div>
+      </div>
     </div>`
 }
 
@@ -473,6 +504,14 @@ function renderKeybindsTab(): string {
     </div>
 
     <div class="adv-section">
+      <h3 class="adv-section-title">${tx('In-game shortcuts')}</h3>
+      <div class="flat-rows">
+        ${renderModeShortcut(b, 'onFootShortcut', t('Toggle on-foot mode'))}
+        ${renderModeShortcut(b, 'cursorShortcut', t('Release cursor or restore camera control'))}
+      </div>
+    </div>
+
+    <div class="adv-section">
       <h3 class="adv-section-title">${tx('Mouse, Aim & Sprint')}</h3>
       <div class="flat-rows">
         ${renderBindingSwitch('nativeAim', 'Native 1:1 Mouse Aim',
@@ -511,7 +550,7 @@ function renderKeybindsTab(): string {
         ${renderBindingSwitch('invertY', 'Invert Y-Axis')}
 
         ${renderBindingSwitch('menuMouse', 'Menu & Map Mouse Cursor',
-          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse. During gameplay, Ctrl+F6 releases the cursor or restores camera control.')}
+          'Enables hover selection, left/right click, wheel scroll, and map dragging with the mouse.')}
 
         <div class="setting-row" data-row-key="prompts">
           <div class="setting-info">
@@ -531,7 +570,7 @@ function renderKeybindsTab(): string {
           'Scroll wheel cycles weapons on foot and items inside the Weapon Wheel (Map zoom and Menus unaffected).')}
 
         ${renderBindingSwitch('keyboardDriving', 'Per-Seat Keyboard Driving & Aircraft',
-          'Use the assignments under Vehicles & Aircraft. Ctrl+F5 toggles on-foot mode and shows the active mode.')}
+          'Use the assignments under Vehicles & Aircraft.')}
 
         <div class="setting-row" data-row-key="vehicleAutoCenter">
           <div class="setting-info">
@@ -604,7 +643,18 @@ function handleBindingClick(button: HTMLButtonElement): boolean {
 }
 
 function handleBindingChange(target: HTMLInputElement | HTMLSelectElement): boolean {
-  if (target.dataset.kbBool && state.bindingsState) {
+  const shortcut = target.dataset.kbShortcut
+  if ((shortcut === 'onFootShortcut' || shortcut === 'cursorShortcut') && state.bindingsState) {
+    if (!shortcutAvailable(state.bindingsState, shortcut, target.value)) {
+      target.value = state.bindingsState[shortcut]
+      setNotice(t('This shortcut is already in use.'), true)
+      return true
+    }
+    state.bindingsState[shortcut] = target.value
+    views.drawSettingsTabContent()
+    el(`kb-${shortcut}`)?.focus({ preventScroll: true })
+    void persistBindings(t('Keybind saved'))
+  } else if (target.dataset.kbBool && state.bindingsState) {
     const key = target.dataset.kbBool as
       | 'nativeAim'
       | 'invertY'

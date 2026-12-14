@@ -10,6 +10,10 @@ use sha2::{Digest, Sha256};
 
 use crate::settings;
 
+#[path = "../../../crates/larp-hle/src/modules/gameinput/shortcut.rs"]
+mod shortcut;
+use shortcut::Shortcut;
+
 pub const ACTION_KEYS: &[&str] = &[
     "MoveUp",
     "MoveDown",
@@ -230,6 +234,8 @@ pub struct Bindings {
     pub menu_mouse: bool,
     pub prompts: String,
     pub keyboard_driving: bool,
+    pub on_foot_shortcut: String,
+    pub cursor_shortcut: String,
     pub vehicle_auto_center: String,
     pub native_actions: bool,
     pub auto_pad_layout: bool,
@@ -306,6 +312,8 @@ impl Default for Bindings {
             menu_mouse: true,
             prompts: "auto".to_owned(),
             keyboard_driving: true,
+            on_foot_shortcut: "Ctrl+F5".to_owned(),
+            cursor_shortcut: "Ctrl+F6".to_owned(),
             vehicle_auto_center: "auto".to_owned(),
             native_actions: true,
             auto_pad_layout: true,
@@ -626,6 +634,8 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         menu_mouse: true,
         prompts: defaults.prompts.clone(),
         keyboard_driving: defaults.keyboard_driving,
+        on_foot_shortcut: defaults.on_foot_shortcut.clone(),
+        cursor_shortcut: defaults.cursor_shortcut.clone(),
         vehicle_auto_center: defaults.vehicle_auto_center.clone(),
         native_actions: defaults.native_actions,
         auto_pad_layout: defaults.auto_pad_layout,
@@ -658,6 +668,14 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         if key.eq_ignore_ascii_case("Enabled") {
             b.enabled = parse_flag(val)
                 .with_context(|| format!("bindings.ini line {line_no}: invalid Enabled"))?;
+            continue;
+        }
+        if key.eq_ignore_ascii_case("OnFootShortcut") {
+            b.on_foot_shortcut = val.to_owned();
+            continue;
+        }
+        if key.eq_ignore_ascii_case("CursorShortcut") {
+            b.cursor_shortcut = val.to_owned();
             continue;
         }
         if key.eq_ignore_ascii_case("Sensitivity") {
@@ -763,6 +781,7 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
             }
         }
     }
+    normalize_shortcuts(&mut b)?;
     // Match startup recovery without filling intentional gaps in custom maps.
     if seen_actions.is_empty() && b.enabled {
         if !sensitivity_set {
@@ -848,7 +867,17 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
     Ok(b)
 }
 
+fn normalize_shortcuts(b: &mut Bindings) -> Result<()> {
+    let foot = Shortcut::parse(&b.on_foot_shortcut).context("Invalid OnFootShortcut")?;
+    let cursor = Shortcut::parse(&b.cursor_shortcut).context("Invalid CursorShortcut")?;
+    ensure!(foot == Shortcut::OFF || foot != cursor, "OnFootShortcut and CursorShortcut must be different");
+    b.on_foot_shortcut = foot.token();
+    b.cursor_shortcut = cursor.token();
+    Ok(())
+}
+
 pub fn validate_and_normalize(mut b: Bindings) -> Result<Bindings> {
+    normalize_shortcuts(&mut b)?;
     ensure!(
         b.sensitivity.is_finite() && b.sensitivity > 0.0 && b.sensitivity <= 5.0,
         "Stick sensitivity must be between 0.005 and 5.0"
@@ -909,7 +938,7 @@ pub fn format_ini(b: &Bindings) -> String {
     ));
     out.push_str("# A-Z, 0-9, named keys (CapsLock, Shift, Ctrl, Alt, Mouse1..5, WheelUp/WheelDown, F1..F12,\n");
     out.push_str("# Num0..Num9, Arrows), or Windows virtual key codes such as 0xA2.\n");
-    out.push_str("# Live hotkeys: Ctrl+F5 = on-foot mode, Ctrl+F6 = cursor lock, F7 = first-person, F8 = auto-center, [/] = AimSensitivity\n");
+    out.push_str("# Choose F1-F6, F11 or F12 with optional Ctrl/Shift, or Off.\n# F7 = first-person, F8 = auto-center, [/] = AimSensitivity\n");
     out.push_str("# Enabled = 0 disables VODKA's mouse and keyboard input.\n");
     out.push_str(&format!("Enabled = {}\n", u8::from(b.enabled)));
     out.push_str(&format!("Sensitivity = {}\n", b.sensitivity));
@@ -919,6 +948,8 @@ pub fn format_ini(b: &Bindings) -> String {
     out.push_str(&format!("MenuMouse = {}\n", u8::from(b.menu_mouse)));
     out.push_str(&format!("Prompts = {}\n", b.prompts));
     out.push_str(&format!("KeyboardDriving = {}\n", u8::from(b.keyboard_driving)));
+    out.push_str(&format!("OnFootShortcut = {}\n", b.on_foot_shortcut));
+    out.push_str(&format!("CursorShortcut = {}\n", b.cursor_shortcut));
     out.push_str(&format!("VehicleAutoCenter = {}\n", b.vehicle_auto_center));
     out.push_str(&format!("NativeActions = {}\n", u8::from(b.native_actions)));
     out.push_str(&format!("AutoPadLayout = {}\n", u8::from(b.auto_pad_layout)));
@@ -1146,6 +1177,35 @@ mod tests {
 
     fn save_profile(path: &Path, bindings: Bindings, scheme: Scheme) -> Result<BindingsPayload> {
         super::save_profile(path, &load(path)?.source, bindings, scheme)
+    }
+
+    #[test]
+    fn mode_shortcuts_are_shared_and_preserve_both_key_maps() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        fs::write(&path, "MoveUp = W\nLS = C\nRS = Mouse3\nDive = C\n").unwrap();
+        let mut original = load(&path).unwrap().bindings.unwrap();
+        assert_eq!(original.on_foot_shortcut, "Ctrl+F5");
+        assert_eq!(original.cursor_shortcut, "Ctrl+F6");
+        original.on_foot_shortcut = "F5".into();
+        original.cursor_shortcut = "Shift+F6".into();
+        save_profile(&path, original.clone(), Scheme::Classic).unwrap();
+        let standard = switch(&path, Scheme::Classic, Scheme::Standard).unwrap().bindings.unwrap();
+        assert_eq!(standard.on_foot_shortcut, "F5");
+        assert_eq!(standard.cursor_shortcut, "Shift+F6");
+        assert_eq!(standard.keys["Dive"], ["C"]);
+        let back = switch(&path, Scheme::Standard, Scheme::Classic).unwrap().bindings.unwrap();
+        assert_eq!(back, original);
+        let before = fs::read(&path).unwrap();
+        for invalid in ["F5", "Ctrl+F10", "F6+F5"] {
+            original.cursor_shortcut = invalid.into();
+            assert!(save(&path, original.clone()).is_err());
+            assert_eq!(fs::read(&path).unwrap(), before);
+        }
+        original.on_foot_shortcut = "Off".into();
+        original.cursor_shortcut = "Off".into();
+        save(&path, original.clone()).unwrap();
+        assert_eq!(load(&path).unwrap().bindings.unwrap(), original);
     }
 
     #[test]

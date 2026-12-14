@@ -11,7 +11,7 @@ import {
 } from '../src/controls.ts'
 import { getLanguage, LAUNCHER_LANGUAGES, setLanguage, systemLocale, t } from '../src/i18n.ts'
 import { PALETTE_PRESETS } from '../src/palette.ts'
-import { bindingConflicts } from '../src/pages/settings/bindings.ts'
+import { bindingConflicts, shortcutAvailable } from '../src/pages/settings/bindings.ts'
 import { ShaderStats } from '../src/shaderStats.ts'
 
 // Resolve the extensionless imports that Vite normally handles.
@@ -633,9 +633,12 @@ test('trigger hints keep the correct pressure shortcuts in every language', asyn
 
 function keyboardFixture() {
   const functions = statements.filter(node =>
-    ts.isFunctionDeclaration(node) && ['renderBindingSwitch', 'renderKeybindsTab'].includes(node.name?.text))
+    ts.isFunctionDeclaration(node) && ['renderBindingSwitch', 'renderModeShortcut', 'renderKeybindsTab', 'handleBindingChange'].includes(node.name?.text))
   const state = {
-    bindingsLoading: false, bindingsSource: undefined, bindingsState: { keys: {}, aimSensitivity: 0.0015, sensitivity: 0.135 },
+    bindingsLoading: false, bindingsSource: undefined, bindingsState: {
+      keys: {}, aimSensitivity: 0.0015, sensitivity: 0.135, onFootShortcut: 'Ctrl+F5', cursorShortcut: 'Ctrl+F6',
+    },
+    shortcutAvailable,
     bindingConflicts, autoPadLayoutControl, keybindGroups, keybindGroupsFor, scheme: 'classic', boot: { singleKeyActions: [] }, capturingBind: null, lookKeysOpen: false,
     promptStyleOptions, autoCenterOptions, sprintModeOptions, icons: {}, dualsenseFields: [], renderFieldByKey: () => '',
     t, tx: (...args) => esc(t(...args)), esc, renderSwitch, renderChoices,
@@ -643,6 +646,37 @@ function keyboardFixture() {
   runInNewContext(launcherScript(functions.map(node => node.getText()).join('\n')), state)
   return state
 }
+
+test('shortcut selectors reflect changes, block duplicates and support disabling both modes', async () => {
+  const ui = keyboardFixture()
+  const saves = []
+  const notices = []
+  Object.assign(ui, {
+    persistBindings: () => saves.push(structuredClone(ui.bindingsState)),
+    el: () => null, drawSettingsTabContent() {}, setNotice: text => notices.push(text),
+  })
+  await setLanguage('de', null)
+  const change = (kbShortcut, value) => ui.handleBindingChange({ dataset: { kbShortcut }, value })
+  const select = key => ui.renderKeybindsTab().split('data-kb-shortcut="' + key + '">')[1].split('</select>')[0]
+  assert.match(select('onFootShortcut'), /value="Ctrl\+F5" selected>Strg\+F5</)
+  assert.match(select('cursorShortcut'), /value="Ctrl\+F5" disabled/)
+  assert.equal(select('cursorShortcut').match(/<option /g).length, 33)
+  assert.doesNotMatch(select('cursorShortcut'), /F(?:[789]|10)"/)
+  assert.ok(change('cursorShortcut', 'Shift+F6'))
+  assert.match(select('cursorShortcut'), /value="Shift\+F6" selected>Umschalt\+F6</)
+  assert.equal(saves.length, 1)
+  assert.equal(saves[0].onFootShortcut, 'Ctrl+F5')
+  assert.ok(change('onFootShortcut', 'Shift+F6'))
+  assert.equal(saves.length, 1)
+  assert.equal(notices.length, 1)
+  assert.ok(change('onFootShortcut', 'F6'))
+  assert.ok(change('cursorShortcut', 'Off'))
+  assert.ok(change('onFootShortcut', 'Off'))
+  assert.equal(saves.length, 4)
+  assert.match(select('onFootShortcut'), /value="Off" selected>Aus</)
+  assert.match(select('cursorShortcut'), /value="Off" selected>Aus</)
+  await setLanguage('en', null)
+})
 
 test('on-foot layout is a single localized switch reflecting the saved preference', async () => {
   const state = keyboardFixture()

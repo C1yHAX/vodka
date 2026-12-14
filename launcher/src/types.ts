@@ -228,6 +228,8 @@ export interface Bindings {
   menuMouse: boolean
   prompts: PromptStyle
   keyboardDriving: boolean
+  onFootShortcut: string
+  cursorShortcut: string
   vehicleAutoCenter: AutoCenterMode
   nativeActions: boolean
   autoPadLayout: boolean

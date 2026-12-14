@@ -5,6 +5,7 @@ import type { Bindings, ControlScheme } from '../../types'
 export const bindingDefaults: Omit<Bindings, 'enabled' | 'keys'> = {
   sensitivity: 0.135, nativeAim: true, aimSensitivity: 0.0015, invertY: false,
   menuMouse: true, prompts: 'auto', keyboardDriving: true, vehicleAutoCenter: 'auto',
+  onFootShortcut: 'Ctrl+F5', cursorShortcut: 'Ctrl+F6',
   nativeActions: true, autoPadLayout: true, wheelWeaponSwitch: true, sprintMode: 'tap',
 }
 
@@ -36,11 +37,14 @@ export function bindingChanged(b: Bindings, key: string, scheme: ControlScheme =
   return b[prop] !== defaults[prop]
 }
 
-export function resetBinding(b: Bindings, key: string, scheme: ControlScheme = 'classic'): void {
+export function resetBinding(b: Bindings, key: string, scheme: ControlScheme = 'classic'): boolean {
+  if ((key === 'onFootShortcut' || key === 'cursorShortcut') &&
+      !shortcutAvailable(b, key, bindingDefaults[key])) return false
   const keys: Bindings['keys'] = scheme === 'standard' ? standardKeys : defaultKeys
   const defaults = scheme === 'standard' ? standardDefaults : bindingDefaults
   if (Object.hasOwn(keys, key)) b.keys[key] = [...keys[key]]
   else if (Object.hasOwn(defaults, key)) Object.assign(b, { [key]: defaults[key as keyof typeof defaults] })
+  return true
 }
 
 // The launcher groups by control type. Runtime dispatch in gameinput/mnk.rs
@@ -80,6 +84,15 @@ function codes(token: string): (number | string)[] {
   const vk = /^0x/i.test(token) ? Number(token) : virtualKeys[token]
   if (vk >= 16 && vk <= 18) return [160 + (vk - 16) * 2, 161 + (vk - 16) * 2]
   return [vk ?? token]
+}
+
+export function shortcutAvailable(b: Bindings, key: 'onFootShortcut' | 'cursorShortcut', value: string): boolean {
+  if (value === 'Off') return true
+  const other = key === 'onFootShortcut' ? b.cursorShortcut : b.onFootShortcut
+  if (value === other || !/^(?:Ctrl\+)?(?:Shift\+)?F(?:[1-6]|11|12)$/.test(value)) return false
+  // Gameplay polls the base key independently of modifiers, including hex VK aliases.
+  const [vk] = codes(value.slice(value.lastIndexOf('+') + 1))
+  return !Object.values(b.keys).some(list => list.some(token => codes(token).includes(vk)))
 }
 
 export type BindingConflict = { index: number; others: string[] }

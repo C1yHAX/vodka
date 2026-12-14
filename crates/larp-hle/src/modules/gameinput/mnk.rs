@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
 use super::menumouse::UiMode;
@@ -43,9 +43,13 @@ pub(crate) fn closing_key(vk: u8, closing: u32) -> bool {
     }
 }
 
-/// `Ctrl+F5` toggles Force On-Foot Mode live (disables vehicle/aircraft overrides).
+#[path = "shortcut.rs"]
+mod shortcut;
+use shortcut::Shortcut;
+
+/// Force On-Foot Mode disables vehicle/aircraft overrides.
 static FORCE_ON_FOOT_MODE: AtomicBool = AtomicBool::new(false);
-/// `Ctrl+F6` toggles manual cursor unlock so the player can free the mouse anytime.
+/// Manual cursor unlock lets the player free the mouse during gameplay.
 static USER_UNLOCKED: AtomicBool = AtomicBool::new(false);
 /// True while `F10 -> Controls` is listening for the next key or Mouse1..Mouse5 click.
 static REBIND_CAPTURING: AtomicBool = AtomicBool::new(false);
@@ -311,33 +315,58 @@ enum ControlMode {
     Cursor,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct ModeShortcuts {
+    on_foot: Shortcut,
+    cursor: Shortcut,
+}
+
+impl Default for ModeShortcuts {
+    fn default() -> Self {
+        Self {
+            on_foot: Shortcut { vk: 0x74, ctrl: true, shift: false },
+            cursor: Shortcut { vk: 0x75, ctrl: true, shift: false },
+        }
+    }
+}
+
+pub(crate) fn mode_shortcut_labels() -> (String, String) {
+    let shortcuts = load_bindings().map(|b| b.shortcuts).unwrap_or_default();
+    (shortcuts.on_foot.token(), shortcuts.cursor.token())
+}
+
 fn toggle_control_mode(
-    key: usize, ctrl_state: i16, on_foot: &AtomicBool, cursor_free: &AtomicBool,
+    shortcuts: ModeShortcuts, pressed: Shortcut, on_foot: &AtomicBool, cursor_free: &AtomicBool,
 ) -> Option<(ControlMode, bool)> {
-    // GetKeyState reports a held modifier in the high bit, not the toggle bit.
-    if ctrl_state >= 0 {
+    if pressed.vk == 0 {
         return None;
     }
-    let (mode, flag) = match key {
-        0x74 => (ControlMode::OnFoot, on_foot),
-        0x75 => (ControlMode::Cursor, cursor_free),
-        _ => return None,
+    let (mode, flag) = if pressed == shortcuts.on_foot {
+        (ControlMode::OnFoot, on_foot)
+    } else if pressed == shortcuts.cursor {
+        (ControlMode::Cursor, cursor_free)
+    } else {
+        return None;
     };
     Some((mode, !flag.fetch_xor(true, std::sync::atomic::Ordering::SeqCst)))
 }
 
-fn mode_notice(mode: ControlMode, active: bool, german: bool) -> larp_gpu::overlay::Panel {
+fn mode_notice(mode: ControlMode, active: bool, german: bool, chord: Shortcut) -> larp_gpu::overlay::Panel {
     use larp_gpu::overlay::{Band, Panel, Row, Span, Tone};
 
-    let (label, shortcut, status) = match (mode, german) {
+    let mut shortcut = chord.token().replace('+', " + ");
+    if german {
+        shortcut = shortcut.replace("Ctrl", "Strg").replace("Shift", "Umschalt");
+    }
+    let (label, status) = match (mode, german) {
         (ControlMode::OnFoot, true) =>
-            ("Tastatur", "Strg + F5", if active { "Nur zu Fuß" } else { "Zu Fuß und im Fahrzeug" }),
+            ("Tastatur", if active { "Nur zu Fuß" } else { "Zu Fuß und im Fahrzeug" }),
         (ControlMode::OnFoot, false) =>
-            ("Keyboard", "Ctrl + F5", if active { "On foot only" } else { "On foot and in vehicles" }),
+            ("Keyboard", if active { "On foot only" } else { "On foot and in vehicles" }),
         (ControlMode::Cursor, true) =>
-            ("Maus", "Strg + F6", if active { "Mauszeiger freigegeben" } else { "Kamerasteuerung aktiviert" }),
+            ("Maus", if active { "Mauszeiger freigegeben" } else { "Kamerasteuerung aktiviert" }),
         (ControlMode::Cursor, false) =>
-            ("Mouse", "Ctrl + F6", if active { "Cursor released" } else { "Camera control enabled" }),
+            ("Mouse", if active { "Cursor released" } else { "Camera control enabled" }),
     };
     let tone = match (mode, active) {
         (ControlMode::Cursor, true) => Tone::Rgb([0xfb, 0x92, 0x3c]),
@@ -345,7 +374,7 @@ fn mode_notice(mode: ControlMode, active: bool, german: bool) -> larp_gpu::overl
         (ControlMode::OnFoot, true) => Tone::Later,
         (ControlMode::OnFoot, false) => Tone::Now,
     };
-    let columns = 2 * status.chars().count() as u16;
+    let columns = (2 * status.chars().count()).max(label.len() + 2 + shortcut.len()) as u16;
     Panel {
         columns,
         rows: vec![
@@ -353,7 +382,7 @@ fn mode_notice(mode: ControlMode, active: bool, german: bool) -> larp_gpu::overl
                 band: Band::Plain,
                 spans: vec![
                     Span { column: 0, text: label.into(), tone: Tone::Heading },
-                    Span { column: columns - shortcut.len() as u16, text: shortcut.into(), tone: Tone::Text },
+                    Span { column: columns - shortcut.len() as u16, text: shortcut, tone: Tone::Text },
                 ],
             },
             Row {
@@ -542,7 +571,10 @@ const DEFAULT_AIM_SENSITIVITY: f32 = 0.0015;
 const DEFAULT_BINDINGS_INI: &str = "\
 # Save to reload bindings while playing, or use F10 -> Controls.
 # Restart to change Enabled, NativeAim, MenuMouse or prompt icons.
-# Live hotkeys: Ctrl+F5 = on-foot mode, Ctrl+F6 = cursor lock, F8 = auto-center, [/] = AimSensitivity
+# Choose F1-F6, F11 or F12 with optional Ctrl/Shift, or Off.
+OnFootShortcut = Ctrl+F5
+CursorShortcut = Ctrl+F6
+# F8 = auto-center, [/] = AimSensitivity
 Sensitivity = 0.135
 NativeAim = 1
 AimSensitivity = 0.0015
@@ -745,6 +777,7 @@ impl SeatKey {
 
 struct Bindings {
     enabled: bool,
+    shortcuts: ModeShortcuts,
     buttons: Vec<(u8, u32)>,
     /// Directly reachable digital buttons and triggers, before layout routing.
     bound_pad: u32,
@@ -1192,6 +1225,7 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
     let mut explicit_layout = false;
     let mut b = Bindings {
         enabled: true,
+        shortcuts: ModeShortcuts::default(),
         buttons: Vec::new(),
         bound_pad: 0,
         axes: Default::default(),
@@ -1236,6 +1270,14 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         let out = out.trim();
         if out.eq_ignore_ascii_case("Enabled") {
             b.enabled = flag(input).ok_or_else(err)?;
+            continue;
+        }
+        if out.eq_ignore_ascii_case("OnFootShortcut") {
+            b.shortcuts.on_foot = Shortcut::parse(input).ok_or_else(err)?;
+            continue;
+        }
+        if out.eq_ignore_ascii_case("CursorShortcut") {
+            b.shortcuts.cursor = Shortcut::parse(input).ok_or_else(err)?;
             continue;
         }
         if out.eq_ignore_ascii_case("Sensitivity") {
@@ -1477,6 +1519,9 @@ fn decode_bindings(file: &str) -> Result<(Bindings, bool, bool), String> {
         } else if b.buttons.iter().any(|&(vk, button)| button == bit && reserved_land_key(&b, vk)) {
             b.land_literals.push(source);
         }
+    }
+    if b.shortcuts.on_foot != Shortcut::OFF && b.shortcuts.on_foot == b.shortcuts.cursor {
+        return Err("OnFootShortcut and CursorShortcut must be different".to_owned());
     }
     Ok((b, has_actions, explicit_layout))
 }
@@ -2103,7 +2148,7 @@ pub(crate) fn reset_defaults() -> Result<PathBuf, String> {
     save_edit(|_| Ok(DEFAULT_BINDINGS_INI.to_owned()))
 }
 
-/// The cursor is hidden: mouse and keyboard on, F10 closed, not unlocked via Ctrl+F6,
+/// The cursor is hidden: mouse and keyboard on, F10 closed, not manually unlocked,
 /// and the cursor held at the window's centre for the look.
 pub(crate) fn hides_cursor() -> bool {
     enabled()
@@ -2792,7 +2837,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
     let rs_mouse_held = ui == UiMode::None && manual_stick_held(b, unlocked, held);
 
     // The title's look takes the mouse 1:1 in the world; on its menus (or when
-    // unlocked with Ctrl+F6) the cursor is free. On the weapon wheel (`Tab`), while
+    // manually unlocked) the cursor is free. On the weapon wheel (`Tab`), while
     // holding `RightStickMouse` (`Alt`), or during a locked-camera minigame
     // (hotwiring / lockpicking / fishing), the mouse drives a positional 360°
     // virtual right stick that holds its exact angle steady when you stop moving.
@@ -2851,7 +2896,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
         };
         m.update_positional_stick(delta, b.sensitivity);
     } else if unlocked || (crate::mouselook::installed() && !crate::mouselook::captured()) {
-        // A menu or Ctrl+F6 unlock: the cursor is the title's and the player's, not the look's.
+        // A menu or manual unlock: the cursor is the title's and the player's, not the look's.
         *m = Mouse { window: hwnd as usize, routing: std::mem::take(&mut m.routing), ..Default::default() };
     } else if elapsed >= Duration::from_millis(8) {
         m.pos_stick = [0.0; 2];
@@ -2889,7 +2934,7 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
     m.triggers.step(now, mode, [aiming, b.axes[1].iter().copied().any(&held)], mode.trim(b, held));
     let on_foot = foot_gameplay && !any_cinematic && !minigame_override && !analog;
     let mut gameplay_controls = GameplayControls::default();
-    // Menus, quick navigation, Ctrl+F5 and physical pads retain their own icons.
+    // Menus, quick navigation, the on-foot override and physical pads retain their own icons.
     let route_driving = in_world && driving && !radial_wheel && !quick_nav && !any_cinematic;
     let selected = if (on_foot && b.auto_pad_layout) || route_driving {
         let detected = crate::native_actions::pad_layout(seat);
@@ -3218,15 +3263,21 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
             let is_repeat = (lparam & (1 << 30)) != 0;
             if !is_repeat && !MENU_OPEN.load(Relaxed) {
                 match wparam {
-                    0x74 | 0x75 /* F5 or F6 */ => {
-                        // SAFETY: query either Ctrl key at the time of this queued keydown.
-                        let ctrl = unsafe { GetKeyState(i32::from(VK_CONTROL)) };
+                    0x70..=0x75 | 0x7a..=0x7b => {
+                        let shortcuts = load_bindings()?.shortcuts;
+                        // GetKeyState uses the high bit for held modifiers on this queued event.
+                        let pressed = Shortcut {
+                            vk: wparam as u8,
+                            // SAFETY: plain Win32 queries on the window thread.
+                            ctrl: unsafe { GetKeyState(i32::from(VK_CONTROL)) } < 0,
+                            shift: unsafe { GetKeyState(i32::from(VK_SHIFT)) } < 0,
+                        };
                         if let Some((mode, active)) =
-                            toggle_control_mode(wparam, ctrl, &FORCE_ON_FOOT_MODE, &USER_UNLOCKED)
+                            toggle_control_mode(shortcuts, pressed, &FORCE_ON_FOOT_MODE, &USER_UNLOCKED)
                         {
                             match mode {
                                 ControlMode::OnFoot => {
-                                    tracing::info!(active, "mouse and keyboard: force on-foot mode toggled (Ctrl+F5)");
+                                    tracing::info!(active, shortcut = %pressed.token(), "mouse and keyboard: force on-foot mode toggled");
                                 }
                                 ControlMode::Cursor => {
                                     // Release immediately. On return the normal poll captures
@@ -3236,7 +3287,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
                                         // SAFETY: a system cursor on the window's thread.
                                         unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
                                     }
-                                    tracing::info!(unlocked = active, "mouse and keyboard: cursor lock toggled (Ctrl+F6)");
+                                    tracing::info!(unlocked = active, shortcut = %pressed.token(), "mouse and keyboard: cursor lock toggled");
                                 }
                             }
                             let mut locale = [0u16; 85];
@@ -3244,7 +3295,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam: 
                                 locale.as_mut_ptr(), locale.len() as i32,
                             );
                             let german = len > 2 && String::from_utf16_lossy(&locale[..2]).eq_ignore_ascii_case("de");
-                            larp_gpu::overlay::show_notice(mode_notice(mode, active, german));
+                            larp_gpu::overlay::show_notice(mode_notice(mode, active, german, pressed));
                         }
                     }
                     0x77 /* VK_F8 */ if crate::vehicle::auto_center_hook_active() => {
@@ -4101,7 +4152,7 @@ mod tests {
         ] {
             let cursor = AtomicBool::new(false);
             assert_eq!(
-                toggle_control_mode(0x74, ctrl, &mode, &cursor),
+                toggle_control_mode(b.shortcuts, Shortcut { vk: 0x74, ctrl: ctrl < 0, shift: false }, &mode, &cursor),
                 change.map(|active| (ControlMode::OnFoot, active)),
             );
             assert!(!cursor.load(Relaxed));
@@ -4126,7 +4177,9 @@ mod tests {
     fn ctrl_f6_only_toggles_cursor_capture_and_never_switches_driving_mode() {
         let foot = AtomicBool::new(false);
         let cursor = AtomicBool::new(false);
-        let toggle = |key, ctrl| toggle_control_mode(key, ctrl, &foot, &cursor);
+        let toggle = |vk, ctrl: i16| toggle_control_mode(
+            ModeShortcuts::default(), Shortcut { vk, ctrl: ctrl < 0, shift: false }, &foot, &cursor,
+        );
         for ctrl in [0, 1] {
             assert_eq!(toggle(0x75, ctrl), None);
             assert!(!cursor.load(Relaxed));
@@ -4144,6 +4197,34 @@ mod tests {
     }
 
     #[test]
+    fn launcher_shortcuts_match_exact_modifiers_and_can_be_disabled() {
+        let custom = parse("MoveUp = W\nOnFootShortcut = F5\nCursorShortcut = Shift+F6").unwrap();
+        let foot = AtomicBool::new(false);
+        let cursor = AtomicBool::new(false);
+        let press = |bindings: &Bindings, token: &str| {
+            toggle_control_mode(bindings.shortcuts, Shortcut::parse(token).unwrap(), &foot, &cursor)
+        };
+        for token in ["Ctrl+F5", "Ctrl+F6", "Shift+F5", "F6", "Ctrl+Shift+F6"] {
+            assert_eq!(press(&custom, token), None);
+        }
+        assert_eq!(press(&custom, "F5"), Some((ControlMode::OnFoot, true)));
+        assert_eq!(press(&custom, "Shift+F6"), Some((ControlMode::Cursor, true)));
+        assert_eq!(press(&custom, "Shift+F6"), Some((ControlMode::Cursor, false)));
+        assert!(foot.load(Relaxed));
+        let off = parse("MoveUp = W\nOnFootShortcut = Off\nCursorShortcut = Off").unwrap();
+        for token in ["F5", "F6", "Ctrl+F5", "Ctrl+F6", "Off"] {
+            assert_eq!(press(&off, token), None);
+        }
+        assert!(parse("CursorShortcut = Ctrl+F5\nMoveUp = W").is_err());
+        assert!(parse("OnFootShortcut = F10\nMoveUp = W").is_err());
+        let long = Shortcut::parse("Ctrl+Shift+F12").unwrap();
+        let panel = mode_notice(ControlMode::OnFoot, true, true, long);
+        let header = &panel.rows[0].spans;
+        assert_eq!(header[1].text, "Strg + Umschalt + F12");
+        assert!(header[1].column as usize > header[0].text.len());
+    }
+
+    #[test]
     fn cursor_notices_match_the_shortcut_and_capture_state() {
         use larp_gpu::overlay::Tone;
         for (german, shortcut, free, captured) in [
@@ -4151,7 +4232,7 @@ mod tests {
             (false, "Ctrl + F6", "Cursor released", "Camera control enabled"),
         ] {
             for (active, message, rgb) in [(true, free, [0xfb, 0x92, 0x3c]), (false, captured, [0x4a, 0xde, 0x80])] {
-                let panel = mode_notice(ControlMode::Cursor, active, german);
+                let panel = mode_notice(ControlMode::Cursor, active, german, ModeShortcuts::default().cursor);
                 let header = &panel.rows[0].spans;
                 assert_eq!(header[1].text, shortcut);
                 assert!(header[0].text.len() < header[1].column as usize);
@@ -4168,7 +4249,7 @@ mod tests {
     fn mode_notices_fit_both_languages_and_show_the_shortcut() {
         for german in [true, false] {
             for forced in [true, false] {
-                let panel = mode_notice(ControlMode::OnFoot, forced, german);
+                let panel = mode_notice(ControlMode::OnFoot, forced, german, ModeShortcuts::default().on_foot);
                 let header = &panel.rows[0].spans;
                 assert_eq!(header[1].text, if german { "Strg + F5" } else { "Ctrl + F5" });
                 assert!(header[0].text.len() < header[1].column as usize);
