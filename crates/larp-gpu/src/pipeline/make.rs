@@ -3630,8 +3630,13 @@ mod tests {
         assert_eq!(outcome(false, false), Outcome::Failed);
     }
 
+    // A refusal and a caught translator panic both increment FAILED.
+    // Keep the exact counter check independent of test scheduling.
+    static FAILURE_CASE: Mutex<()> = Mutex::new(());
+
     #[test]
     fn a_pipeline_that_cannot_be_made_counts_as_failed() {
+        let _case = FAILURE_CASE.lock().unwrap_or_else(|e| e.into_inner());
         let before = FAILED.load(Ordering::Relaxed);
         Pending::new(Vec::new(), None).make(false);
         assert_eq!(FAILED.load(Ordering::Relaxed), before + 1);
@@ -3666,6 +3671,7 @@ mod tests {
     #[cfg(feature = "diagnostics")]
     #[test]
     fn late_drop_and_panicked_make_do_not_strand_diagnostic_records() {
+        let _case = FAILURE_CASE.lock().unwrap_or_else(|e| e.into_inner());
         let late = Pending::new(Vec::new(), None);
         assert!(late.made.set(None).is_ok());
         late.report_drops();
@@ -3735,6 +3741,7 @@ mod tests {
     #[cfg(panic = "unwind")]
     #[test]
     fn a_make_that_panics_wakes_waiters_and_the_same_worker_runs_the_next_job() {
+        let _case = FAILURE_CASE.lock().unwrap_or_else(|e| e.into_inner());
         let first = Arc::new(Pending::new(Vec::new(), None));
         let second = Pending::new(Vec::new(), None);
         first.queue_state.store(MAKING, Ordering::Relaxed);

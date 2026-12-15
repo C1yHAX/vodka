@@ -69,6 +69,10 @@ $env:LARP_FRAME_RATE = '60'
 
 Run `.\vodka.exe config` to see the active data and cache paths. On Windows they default to `%LOCALAPPDATA%\larp\data` and `%LOCALAPPDATA%\larp\cache`. If a `data` or `cache` folder already exists beside `vodka.exe`, as in a portable installation, that folder is used instead, and the launcher picks it up on first run too. Set `LARP_DATA_DIR` and `LARP_CACHE_DIR` to use other locations outside the source checkout.
 
+### DLSS 5 Neural Rendering
+
+Neural Rendering is experimental and off by default. It requires native Windows, an active upscaler and a current NVIDIA driver. Use **Get Runtimes** to install the model. GeForce RTX 50 and recognized RTX PRO Blackwell workstation and laptop GPUs require a signed NVIDIA model and confirmation from NGX. GeForce RTX 20/30/40 and recognized RTX A-series and RTX Ada workstation and laptop GPUs prefer the signed model and can use the SHA-256-verified openNR fallback with driver 610.88 or newer. A model number alone, such as RTX 5000, does not identify the architecture.
+
 ### Native DLSS Frame Generation on RTX 20/30/40/50 (Built-in MFG-Unlocker)
 
 On NVIDIA RTX GPUs (including RTX 20/30/40 series), the launcher integrates [Universal MFG-Unlocker v1.7.3](https://github.com/dashdogy/MFG-Unlocker) directly alongside NVIDIA Streamline so you get **native DLSS Frame Generation (2×–4×) + NVIDIA Reflex** with much higher visual quality than FSR Frame Generation:
@@ -101,9 +105,9 @@ The launcher's **PC Setup** page checks the usual causes of crashes and low fram
 
 #### CPU-Kerne und Render-Threads
 
-Bei 16 verfügbaren logischen Prozessoren können Sie **8 Render-Threads** mit **`LARP_CORES=free`** testen. Mit `free` verteilt Windows die Threads auf alle verfügbaren CPU-Kerne. Ihre Auswahl im Launcher hat Vorrang. Ohne Vorgabe wählt VODKA 0.7.3 bei 12, 14 oder 16 verfügbaren logischen Prozessoren entsprechend 6, 7 oder 8 Render-Threads, sofern das Spiel diese Anzahl unterstützt.
+Bei 16 verfügbaren logischen Prozessoren können Sie **8 Render-Threads** mit **`LARP_CORES=free`** testen. Mit `free` verteilt Windows die Threads auf alle verfügbaren CPU-Kerne. Mit **Auto** wählt VODKA 0.7.5 bei 12, 14 oder 16 verfügbaren logischen Prozessoren entsprechend 6, 7 oder 8 Render-Threads, sofern das Spiel diese Anzahl unterstützt.
 
-1. **Launcher** – Prüfen Sie unter **Einstellungen → Erweitert → DLSS und Leistung → Render-Threads**, ob **8** ausgewählt ist. Schließen Sie anschließend Spiel und Launcher vollständig.
+1. **Launcher** – Prüfen Sie unter **Einstellungen → Erweitert → DLSS und Leistung → Render-Threads**, ob **Auto** oder ein fester Wert ausgewählt ist. Mit **8** können Sie für den Vergleich acht Render-Threads fest vorgeben. Schließen Sie anschließend Spiel und Launcher vollständig.
 2. **Windows** – Suchen Sie im Startmenü nach **Umgebungsvariablen für dieses Konto bearbeiten**. Wählen Sie unter **Benutzervariablen** die Option **Neu…**. Falls `LARP_CORES` bereits existiert, notieren Sie den bisherigen Wert und wählen Sie **Bearbeiten…**.
 3. Geben Sie als Namen **`LARP_CORES`** und als Wert **`free`** ein. Bestätigen Sie mit **OK** und starten Sie den Launcher und das Spiel erneut.
 
@@ -113,9 +117,9 @@ Vergleichen Sie dieselbe Spielszene vor und nach der Änderung. Lief das Spiel v
 
 #### CPU cores and rendering threads
 
-With 16 logical processors available, try **8 rendering threads** and **`LARP_CORES=free`**. With `free`, Windows can schedule the threads across all available cores. Your launcher setting takes precedence. Without an explicit value, VODKA 0.7.3 selects 6, 7 or 8 rendering threads for 12, 14 or 16 available logical processors respectively, subject to the game’s limit.
+With 16 logical processors available, try **8 rendering threads** and **`LARP_CORES=free`**. With `free`, Windows can schedule the threads across all available cores. With **Auto**, VODKA 0.7.5 selects 6, 7 or 8 rendering threads for 12, 14 or 16 available logical processors respectively, subject to the game’s limit.
 
-1. **Launcher** – Check that **Settings → Advanced → DLSS and performance → Rendering threads** is set to **8**. Then close the game and exit the launcher completely.
+1. **Launcher** – Check whether **Settings → Advanced → DLSS and performance → Rendering threads** uses **Auto** or a fixed value. Select **8** to test a fixed thread count. Then close the game and exit the launcher completely.
 2. **Windows** – Search the Start menu for **Edit environment variables for your account**. Under **User variables**, select **New…**. If `LARP_CORES` already exists, note its current value and select **Edit…**.
 3. Enter **`LARP_CORES`** as the name and **`free`** as the value. Confirm with **OK**, then reopen the launcher and start the game.
 
@@ -244,9 +248,9 @@ To compare matched runs, use `python scripts/presentmon_stats.py after.csv --bas
 
 ### CNF · Pipelines vorbereiten / Prepare pipelines
 
-**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel von 0.7.2 auf 0.7.3. Bei NVIDIA können zwei korrigierte Pipelines für die Sonnenbeleuchtung einmalig neu erstellt werden.
+**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel zu 0.7.5. Die erste Prüfung nach einem Versionswechsel kann länger dauern.
 
-**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading from 0.7.2 to 0.7.3. On NVIDIA, two corrected sun-tile pipelines may be rebuilt once.
+**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading to 0.7.5. The first check after an upgrade may take longer.
 
 CNF integrates contributions from [#1942](https://github.com/skuza-oss/vodka/pull/1942), [#2023](https://github.com/skuza-oss/vodka/pull/2023), [#1845](https://github.com/skuza-oss/vodka/pull/1845), [#1960](https://github.com/skuza-oss/vodka/pull/1960), [#2050](https://github.com/skuza-oss/vodka/pull/2050), [#2048](https://github.com/skuza-oss/vodka/pull/2048) and [#2098](https://github.com/skuza-oss/vodka/pull/2098).
 
@@ -267,6 +271,7 @@ Optional environment variables for troubleshooting are listed below. Restart the
 | `LARP_HITCH_MS=100` | Log frames of 100 ms or longer. Set to `0` to disable these reports. |
 | `LARP_HOST_RAM_FLOOR_MB=768` | Skip new optional GPU copies when free system memory drops below 768 MiB. Off by default. Host copies may take more memory and run slower. |
 | `LARP_THIN_PRIORITY=normal` | Restore the previous translator thread priority and Windows power policy. |
+| `LARP_THIN_PRIORITY=normal-unthrottled` | Keep translator threads at normal priority while requesting the same Windows power policy as the default demand mode. Use this to test priority inheritance separately from power throttling. |
 | `LARP_BG_ECORES=0` | Disable background efficiency-core placement on hybrid CPUs. |
 | `LARP_ADAPTIVE_MIP_LIMITS=1` | Experimental. Allow up to four times as many texture requests per frame after two slow frames. Keeps the game's page budget and returns to normal under RAM or VRAM pressure. Off by default. |
 | `LARP_IN_WORLD_PIPELINE_WORKERS=2` | Limit pipeline workers after startup to two, capped by the startup worker count. |
