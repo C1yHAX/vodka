@@ -46,7 +46,18 @@ To watch the opening videos, turn off **Settings → Game & Paths → Skip Intro
 
 ### First-person camera
 
-First-person FOV requires the supported 1.0.2.1 game executable. Open **Settings → Graphics → First-person FOV** or use **F10 → Picture** in the game. Select **Default** to keep the original camera, or choose 70° to 120°. The number is the base horizontal angle on a 16:9 screen. Zoom and camera effects can change the visible angle. **F7** switches camera mode on supported builds.
+First-person FOV requires the supported 1.0.2.1 game executable. Open **Settings → Graphics → First-person FOV** or use **F10 → HDR & FX** in the game. Select **Default** to keep the original camera, or choose 70° to 120°. The number is the base horizontal angle on a 16:9 screen. Zoom and camera effects can change the visible angle. **F7** switches camera mode on supported builds.
+
+### HDR
+
+Turn on HDR in Windows, enable **HDR10** in **Settings → Graphics**, then restart the game. Adjust the four sliders there or use **F10 → HDR & FX** for live changes. **Default** keeps the game's own picture settings. Other values override the game's HDR menu each time it applies settings.
+
+- **HDR peak brightness** (`hdr_peak_brightness`) sets the brightest highlights. Match your display's peak brightness. Choose 400 to 2000 nits in steps of 100, or 2500, 3000 or 4000. The game defaults to 1000.
+- **HDR black level** (`hdr_black_level`) controls shadow depth. Lower values give deeper blacks.
+- **HDR brightness** (`hdr_brightness`) controls overall brightness within the peak limit. Both brightness and black level range from 0 to 100 in steps of 5 and default to 50.
+- **HDR HUD brightness** (`hdr_paper_white`) sets the brightness of the HUD, menus and overlays. Choose 80, 100, 120, 150 (default), 180, 203, 250, 300, 400 or 500 nits. Direct `vodka.exe` launches also accept `LARP_HDR_PAPER_WHITE` from 80 to 500. The launcher clears this variable, so use the slider when launching from there.
+
+If the picture starts dim, change an HDR picture value in F10 and change it back. The game normally gets a one-frame black level adjustment shortly after the world appears to refresh its HDR settings. Set `LARP_HDR_REFRESH=0` to disable this startup workaround for troubleshooting.
 
 ### Linux launcher
 
@@ -91,9 +102,9 @@ Game Default (TAAU) uses the game’s own upscaler. At 1920×1080 it renders at 
 
 For Series S DLAA, select an output resolution up to 2560×1440, then choose DLSS and Native / DLAA. Auto works if it selects DLSS. Native mode is experimental on Series S and falls back to Quality if the memory checks fail.
 
-On either profile, DLSS at 1920×1080 uses 1920×1080 for DLAA, 1280×720 for Quality and 960×544 for Performance. Scaled modes round to whole 16-pixel tiles to keep reflection buffers aligned. The launcher shows the expected input size beside each mode. Press F9 to see the game’s actual render and output sizes. The separate DLSS model preset changes how DLSS processes the image.
+With DLSS, FSR or XeSS, Auto selects Quality on Series S and Performance on Series X. Scaled render sizes round to whole 16-pixel tiles to keep reflection buffers aligned: at 1920×1080, Quality renders at 1280×720 and Performance renders at 960×544 on either profile (1920×1088 for Series X Performance at 3840×2160). DLAA uses the exact output resolution. The launcher shows the expected input size beside each mode. Press F9 to see the game’s actual render and output sizes. The separate DLSS model preset changes how DLSS processes the image.
 
-Choose **Performance overlay size** in **Graphics** or **F10 → Picture** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. An explicit `LARP_PANEL_SCALE` value such as `125%` overrides the saved size.
+Choose **Performance overlay size** in **Graphics** or **F10 → HDR & FX** to resize the F9 panel from 75% to 200%. The panel shrinks to fit smaller windows. The default is 100%. An explicit `LARP_PANEL_SCALE` value such as `125%` overrides the saved size.
 
 **XeSS frame generation** — Install **Intel XeSS** under **Runtimes**, set **Frame generation** to **2x**, then select **XeSS** as the **Frame generator** on NVIDIA or AMD. Restart the game. You can keep DLSS as your upscaler. This selects Intel’s swap chain and skips MFG Unlocker. It does not load a separate XeSS engine from an external SM86 pack.
 
@@ -105,7 +116,7 @@ The launcher's **PC Setup** page checks the usual causes of crashes and low fram
 
 #### CPU-Kerne und Render-Threads
 
-Bei 16 verfügbaren logischen Prozessoren können Sie **8 Render-Threads** mit **`LARP_CORES=free`** testen. Mit `free` verteilt Windows die Threads auf alle verfügbaren CPU-Kerne. Mit **Auto** wählt VODKA 0.7.5 bei 12, 14 oder 16 verfügbaren logischen Prozessoren entsprechend 6, 7 oder 8 Render-Threads, sofern das Spiel diese Anzahl unterstützt.
+Bei 16 verfügbaren logischen Prozessoren können Sie **8 Render-Threads** mit **`LARP_CORES=free`** testen. Mit `free` verteilt Windows die Threads auf alle verfügbaren CPU-Kerne. Mit **Auto** wählt VODKA 0.7.6 bei 12, 14 oder 16 verfügbaren logischen Prozessoren entsprechend 6, 7 oder 8 Render-Threads, sofern das Spiel diese Anzahl unterstützt.
 
 1. **Launcher** – Prüfen Sie unter **Einstellungen → Erweitert → DLSS und Leistung → Render-Threads**, ob **Auto** oder ein fester Wert ausgewählt ist. Mit **8** können Sie für den Vergleich acht Render-Threads fest vorgeben. Schließen Sie anschließend Spiel und Launcher vollständig.
 2. **Windows** – Suchen Sie im Startmenü nach **Umgebungsvariablen für dieses Konto bearbeiten**. Wählen Sie unter **Benutzervariablen** die Option **Neu…**. Falls `LARP_CORES` bereits existiert, notieren Sie den bisherigen Wert und wählen Sie **Bearbeiten…**.
@@ -117,7 +128,7 @@ Vergleichen Sie dieselbe Spielszene vor und nach der Änderung. Lief das Spiel v
 
 #### CPU cores and rendering threads
 
-With 16 logical processors available, try **8 rendering threads** and **`LARP_CORES=free`**. With `free`, Windows can schedule the threads across all available cores. With **Auto**, VODKA 0.7.5 selects 6, 7 or 8 rendering threads for 12, 14 or 16 available logical processors respectively, subject to the game’s limit.
+With 16 logical processors available, try **8 rendering threads** and **`LARP_CORES=free`**. With `free`, Windows can schedule the threads across all available cores. With **Auto**, VODKA 0.7.6 selects 6, 7 or 8 rendering threads for 12, 14 or 16 available logical processors respectively, subject to the game’s limit.
 
 1. **Launcher** – Check whether **Settings → Advanced → DLSS and performance → Rendering threads** uses **Auto** or a fixed value. Select **8** to test a fixed thread count. Then close the game and exit the launcher completely.
 2. **Windows** – Search the Start menu for **Edit environment variables for your account**. Under **User variables**, select **New…**. If `LARP_CORES` already exists, note its current value and select **Edit…**.
@@ -168,9 +179,9 @@ Neue Profile verwenden **W/S** für Schub, **Num8/Num5** zum Senken und Heben de
 
 - **Default hotkeys** · `Ctrl+F5` toggle on-foot mode · `Ctrl+F6` release the cursor or restore camera control (both shortcuts show a three-second notice) · `F7` First-Person View · `F8` cycle vehicle camera auto-center (`auto` 1.5 s / `off` / `on`) · `[` / `]` live AimSensitivity · `F9` performance HUD · `F10` settings & live Controls · `Alt+Enter` borderless fullscreen toggle.
 
-In **Settings → Mouse & Keyboard → In-game shortcuts**, choose separate shortcuts for on-foot mode and cursor release. Use F1–F6, F11 or F12 alone or with Ctrl, Shift or both. Choose **Off** to disable a shortcut. Both controller schemes share these shortcuts.
+In **Settings → Mouse & Keyboard → In-game shortcuts**, choose separate shortcuts for on-foot mode and cursor release. Use F1–F6, F11 or F12 alone or with Ctrl, Shift or both. Choose **Off** to disable a shortcut. Both controller schemes share these shortcuts. An assigned F11 shortcut takes priority over Perf Alerts. Use an unassigned F11 combination to dismiss an alert.
 
-Unter **Einstellungen → Maus & Tastatur → Tastenkürzel im Spiel** können Sie den Fußgängermodus und die Mausfreigabe getrennt belegen. Wählen Sie F1–F6, F11 oder F12 allein, mit Strg, mit Umschalt oder mit beiden Zusatztasten. Mit **Aus** deaktivieren Sie das jeweilige Kürzel. Beide Steuerungsschemata verwenden dieselben Kürzel.
+Unter **Einstellungen → Maus & Tastatur → Tastenkürzel im Spiel** können Sie den Fußgängermodus und die Mausfreigabe getrennt belegen. Wählen Sie F1–F6, F11 oder F12 allein, mit Strg, mit Umschalt oder mit beiden Zusatztasten. Mit **Aus** deaktivieren Sie das jeweilige Kürzel. Beide Steuerungsschemata verwenden dieselben Kürzel. Ein zugewiesenes F11-Kürzel hat Vorrang vor den Leistungshinweisen. Verwenden Sie zum Schließen eine freie F11-Kombination.
 
 ### Post-Processing & Screen Effects
 
@@ -248,9 +259,9 @@ To compare matched runs, use `python scripts/presentmon_stats.py after.csv --bas
 
 ### CNF · Pipelines vorbereiten / Prepare pipelines
 
-**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel zu 0.7.5. Die erste Prüfung nach einem Versionswechsel kann länger dauern.
+**Deutsch** · Mit **Spielen** oder dem Schnellstart bereitet der Launcher bereits aufgezeichnete Pipelines automatisch vor. Anschließend startet das Spiel. **Abbrechen** stoppt den gesamten Start. Ohne Aufzeichnungen startet das Spiel direkt. Die Vorbereitung prüft den vollständigen Verlauf auch bei aktivierter Option **Pipelines bei Bedarf kompilieren**. Mit dieser Option verwendet das Spiel den vorbereiteten Cache und kann neue Pipelines bei Bedarf erstellen. Fehlende, beschädigte oder vom Treiber abgelehnte Einträge können eine erneute Erstellung erfordern. Behalten Sie Ihren Cache beim Wechsel zu 0.7.6. Die erste Prüfung nach einem Versionswechsel kann länger dauern.
 
-**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading to 0.7.5. The first check after an upgrade may take longer.
+**English** · **Play** and Quick Play prepare recorded pipelines automatically before the game starts. **Cancel** stops the entire launch. Without recordings the game starts directly. Preparation covers the full recorded history even with **Lazy Pipeline Compilation** enabled. With this option the game reuses the prepared cache and can build new pipelines on demand. Missing, damaged or driver-rejected entries may need rebuilding. Keep your cache when upgrading to 0.7.6. The first check after an upgrade may take longer.
 
 CNF integrates contributions from [#1942](https://github.com/skuza-oss/vodka/pull/1942), [#2023](https://github.com/skuza-oss/vodka/pull/2023), [#1845](https://github.com/skuza-oss/vodka/pull/1845), [#1960](https://github.com/skuza-oss/vodka/pull/1960), [#2050](https://github.com/skuza-oss/vodka/pull/2050), [#2048](https://github.com/skuza-oss/vodka/pull/2048) and [#2098](https://github.com/skuza-oss/vodka/pull/2098).
 
@@ -279,7 +290,7 @@ Optional environment variables for troubleshooting are listed below. Restart the
 | `LARP_PIPELINE_BANNER=startup` | Show compilation progress only during startup. The launcher's hide option still takes precedence. |
 | `LARP_KEEP_GRAPHICS_PIPELINES=base` | Keep extra base pipelines in RAM. `all` adds quad variants. Both can increase startup time and memory use. Extra retention stops below 4 GiB of physical or commit headroom. Leave unset for selective preloading. |
 | `LARP_RR_PREWARM_SR=0` | Skip early creation of the fallback upscaler on high-memory GPUs. |
-| `LARP_DLSS_KEEP_SR=0` | Release Super Resolution while Ray Reconstruction is active to conserve VRAM. A transition can take longer. |
+| `LARP_DLSS_KEEP_SR=1` | Keep Super Resolution resident alongside Ray Reconstruction on all GPUs. By default, GPUs under 10 GiB DXGI budget (or with under 1 GiB headroom) release idle Super Resolution after 3 s of clean Ray Reconstruction to avoid duplicate VRAM use, with a 15 s backoff if the game alternates rapidly. Set `=0` to always release on any GPU. |
 
 Scheduling, pipeline retention and long-frame diagnostics incorporate work from [recompdev/Tequila v0.1.0](https://github.com/recompdev/tequila/tree/b1bafc74a939a183e36f98b175cb277c15a50b1f) under the GNU GPL.
 

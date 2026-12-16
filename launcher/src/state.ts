@@ -36,6 +36,7 @@ class LauncherState {
   tab: Tab = 'Play'
   hardware: Hardware | undefined
   hardwarePending = true
+  settingsLoaded = false
   values: Values = {}
   definitions = new Map<string, Definition>()
   process: DiagnosticStatus | undefined
