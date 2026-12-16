@@ -330,6 +330,14 @@ impl Default for ModeShortcuts {
     }
 }
 
+// Mode shortcuts are handled by WM_KEYDOWN. Do not also pass the same
+// chord to the performance advisor on the keyboard polling path.
+pub(super) fn mode_shortcut_bound(vk: u8, keys: &[KeyState]) -> bool {
+    let modifier = |generic| keys.iter().any(|key| key.virtual_key == generic) || key_held(keys, generic);
+    let pressed = Shortcut { vk, ctrl: modifier(0x11), shift: modifier(0x10) };
+    load_bindings().is_some_and(|b| pressed == b.shortcuts.on_foot || pressed == b.shortcuts.cursor)
+}
+
 pub(crate) fn mode_shortcut_labels() -> (String, String) {
     let shortcuts = load_bindings().map(|b| b.shortcuts).unwrap_or_default();
     (shortcuts.on_foot.token(), shortcuts.cursor.token())
@@ -2520,6 +2528,10 @@ fn eval_pad(
     // while keeping steering, throttle and brake available.
     let driving_buttons = driving && !radial_wheel;
     let driving_shortcuts = driving_buttons && !cinematic && !quick_nav_held;
+    // Keep Horn active in scripted / cinematic vehicle cameras so mission
+    // prompts (e.g., honking to signal a passenger) remain reachable while
+    // Ctrl stays reserved for leaning. Still yield to radial wheel and Quick Nav.
+    let horn_active = driving_buttons && !quick_nav_held;
     let handbrake_active = driving_shortcuts && seat == Seat::Driver && b.handbrake != 0;
     let piloting = flying && !quick_nav_held;
     let any_held = |vks: &[u8]| vks.iter().copied().any(|vk| vk != 0 && held(vk));
@@ -2535,7 +2547,10 @@ fn eval_pad(
     let flight_key = |vk: u8| (piloting && yaw_key(vk))
         || (extra_flight && b.is_flight_key(vk)
             && (piloting || !b.seat_keys(SeatKey::FlightFire).contains(&vk)));
-    let wheel_key = |vk: u8| driving_shortcuts && vk != 0 && b.wheel_key(vk);
+    let wheel_key = |vk: u8| {
+        vk != 0 && ((horn_active && b.seat_keys(SeatKey::Horn).contains(&vk))
+            || (driving_shortcuts && b.seat_keys(SeatKey::Radio).contains(&vk)))
+    };
     let shoot_fallback_vk = if piloting { b.flight.fire_fallback } else { 0 };
     // While aiming on foot with `NativeActions = 1`, suppress the `SwitchShoulder` key
     // (default `X`) from pressing Xbox pad buttons (e.g. `X = Space, X`) so it only fires
@@ -2582,7 +2597,7 @@ fn eval_pad(
     // additional manual LS (e.g. nitro on Num2) remains a literal pad click.
     let mut vehicle_actions = 0;
     let driving_key = |vk| wheel_key(vk) || (handbrake_active && vk == b.handbrake);
-    if driving_shortcuts && any_held(b.seat_keys(SeatKey::Horn)) {
+    if horn_active && any_held(b.seat_keys(SeatKey::Horn)) {
         vehicle_actions |= LEFT_STICK;
     }
     if handbrake_active && held(b.handbrake) {
@@ -2664,6 +2679,10 @@ fn eval_pad(
         // VehicleAim is handled separately from the brake. Cinematic cameras
         // keep the original triggers for the speed prompts.
         if cinematic {
+            if vehicle_actions != 0 {
+                let (mapped, _, _) = gameplay_controls.route(vehicle_actions, 0.0, 0.0);
+                buttons |= mapped;
+            }
             left_trigger = left_trigger.max(move_down);
             right_trigger = right_trigger.max(move_up);
         } else {
@@ -5289,6 +5308,37 @@ mod tests {
         }
         let numpad = parse("LS = Num2\n").unwrap();
         assert_eq!(press(&numpad, 0x62).buttons, LEFT_STICK);
+    }
+
+    #[test]
+    fn cinematic_horn_yields_to_navigation_wheels_and_passenger_bindings() {
+        let press = |b: &Bindings, seat, cinematic, wheel, keys: &[KeyState]| {
+            eval_pad(
+                b, |vk| key_held(keys, vk), keys, seat, cinematic, wheel,
+                UiMode::None, PadState::default(), 0, [0.0; 2], GameplayControls::default(),
+            )
+        };
+        let stock = stock_bindings();
+        let pad = press(&stock, Seat::Driver, true, false, &[ks(b'N'), ks(b'W'), ks(0xA2)]);
+        assert_eq!(pad.buttons, LEFT_STICK);
+        assert_eq!((pad.right_trigger, pad.left_y), (1.0, -1.0));
+
+        let shared = parse("Horn = E\nDpadRight = E, Right\nDpadDown = Down\n").unwrap();
+        let alternate = parse("Horn = E, H\nDpadRight = E, H\nRadio = Q\nRB = Q\n").unwrap();
+        for seat in [Seat::Driver, Seat::BoatDriver] {
+            for vk in [b'E', b'H'] {
+                assert_eq!(press(&alternate, seat, true, false, &[ks(vk)]).buttons, LEFT_STICK);
+            }
+            assert_eq!(press(&alternate, seat, true, false, &[ks(b'Q')]).buttons, RIGHT_SHOULDER);
+        }
+        let e = [ks(b'E')];
+        for cinematic in [false, true] {
+            assert_eq!(press(&shared, Seat::Driver, cinematic, false, &e).buttons, LEFT_STICK);
+            assert_eq!(press(&shared, Seat::Driver, cinematic, true, &e).buttons, RIGHT);
+            assert_eq!(press(&shared, Seat::Passenger, cinematic, false, &e).buttons, RIGHT);
+            let nav = press(&shared, Seat::Driver, cinematic, false, &[ks(b'E'), ks(40)]);
+            assert_eq!(nav.buttons, DOWN | RIGHT);
+        }
     }
 
     #[test]
