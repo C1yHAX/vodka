@@ -435,6 +435,8 @@ function selectTab(destination: string, focus = false): void {
 
 async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   switch (name) {
+    case 'vise-check':
+    case 'vise-install':
     case 'mods-refresh':
     case 'mods-open':
     case 'mods-clear':

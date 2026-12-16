@@ -281,7 +281,7 @@ fn allowed_update_url(url: &str) -> bool {
     )
 }
 
-fn http_client(timeout: Duration, source: Source) -> Result<Client> {
+pub(crate) fn http_client(timeout: Duration, source: Source) -> Result<Client> {
     let mut builder = Client::builder();
     if source == Source::Cnf {
         // Metadata and asset URLs start at the pinned repository. ZIP and

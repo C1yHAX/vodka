@@ -36,3 +36,7 @@
   .mod-head, .mod-folder { align-items: flex-start; gap: 8px; }
   .mod-row, .mod-folder { padding-inline: 6px; }
 }
+
+.vise-update { padding-inline: 12px; border-bottom: 1px solid var(--line); }
+.vise-update .setting-desc { overflow-wrap: anywhere; }
+.vise-update .mod-buttons { flex-shrink: 1; }

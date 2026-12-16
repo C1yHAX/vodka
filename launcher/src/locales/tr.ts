@@ -477,6 +477,8 @@ export default {
   "Hold for Quick Navigation. Press Space while holding to cycle cameras.": "Hızlı gezinme için basılı tutun. Bırakmadan Space tuşuna basarak kamerayı değiştirin.",
   "Check for updates": "Güncellemeleri denetle",
   "Check for updates (GitHub, mirror git.gtahub.st)": "Güncellemeleri denetle (GitHub, yedek sunucu: git.gtahub.st)",
+  "A matching Keys build is required. Your files are unchanged.": "Uyumlu bir Keys sürümü gerekiyor. Dosyalarınız değişmedi.",
+  "The older archive identifies original files. Changes are backed up before installation.": "Eski arşiv, özgün dosyaları belirlemek için kullanılır. Kurulumdan önce ilgili dosyalar yedeklenir.",
   "Check the VISE installation.": "VISE kurulumunu kontrol edin.",
   "Check the console for mods that failed to load.": "Yüklenemeyen modlar için konsola bakın.",
   "Check the game files.": "Oyun dosyalarını kontrol edin.",

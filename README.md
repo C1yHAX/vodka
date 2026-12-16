@@ -146,6 +146,10 @@ Close the game before switching mods on or off. The next launch uses the enabled
 
 **Native mods** and **VISE** are separate. Disabling native mods leaves VISE active. If VISE is installed, manage its loader, plugins and scripts in its own section. Luau scripts need `vise-luau.asi`. The launcher leaves conflicting files alone.
 
+**VISE updates on Windows (CNF).** Open **Mods → VISE** to check the latest stable [Windows runner](https://github.com/letilav0/VISE/releases). **Check for updates** refreshes the result. Confirm the download only after closing the game. The launcher checks both archive digests, compares installed files with the previous version and saves replacements in `vise-backups` beside the core. It preserves disabled plug-ins, personal scripts and settings. Keys installations require a matching local Keys build before the update is offered.
+
+**VISE-Updates unter Windows (CNF).** Öffnen Sie **Mods → VISE**. Über **Nach Updates suchen** können Sie die Prüfung wiederholen. Schließen Sie das Spiel vor der Installation. Der Launcher prüft die SHA-256-Werte beider Archive und erkennt anhand der bisherigen Version die Originaldateien. Er sichert die betroffenen Dateien im Ordner `vise-backups` neben dem Spielkern. Deaktivierte Plug-ins bleiben deaktiviert. Eigene Skripte und Einstellungen bleiben erhalten. Für Keys benötigen Sie vor dem Update einen passenden lokalen Keys-Kern.
+
 For command-line use, `LARP_MODS_DIR` adds a search folder and `LARP_NO_MODS=1` disables native mods. Native loading is based on LarpCity.
 
 ### Ultrawide (built-in VI-Ultrawide)

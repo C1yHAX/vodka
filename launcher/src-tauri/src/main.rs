@@ -629,6 +629,53 @@ fn change_mod<T>(state: &Launcher, change: impl FnOnce() -> Result<T>) -> Reply<
     reply(change())
 }
 
+fn vise_directory(state: &Launcher, exe: &Path) -> Result<PathBuf> {
+    let config = Config::load(&state.base)?;
+    ensure!(cfg!(windows) && config.paths.larp_exe == exe, "Reload the selected VODKA folder");
+    platform::validate_runtime(exe)?;
+    mods::vise_root(&config)?.map(Path::to_owned).context("VISE is not installed")
+}
+
+#[tauri::command]
+async fn check_vise_update(state: State<'_, Launcher>, larp_exe: PathBuf) -> Reply<mods::vise_update::Offer> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        reply(vise_directory(&state, &larp_exe).and_then(|root| mods::vise_update::check(&state.base, &root)))
+    }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn install_vise_update(
+    state: State<'_, Launcher>,
+    larp_exe: PathBuf,
+    expected: mods::vise_update::Offer,
+) -> Reply<PathBuf> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || {
+        let (_operation, settings) = begin_operation(&state, "Another launcher operation is in progress")?;
+        if state.runner.busy() {
+            return Err("Stop the current operation before changing mods.".into());
+        }
+        let root = reply(vise_directory(&state, &larp_exe))?;
+        // Never block settings IPC while the network is in use.
+        drop(settings);
+        let prepared = reply(mods::vise_update::prepare(&state.base, &root, expected))?;
+        let _settings = settings_write(&state.settings_io)?;
+        reply((|| {
+            ensure!(vise_directory(&state, &larp_exe)? == root, "Reload the selected VODKA folder");
+            let _installation = instance::lock_install(&root)?;
+            #[cfg(windows)]
+            {
+                let exe = larp_exe.file_name().unwrap_or_default().to_string_lossy();
+                let running = platform::checks::processes();
+                ensure!(!running.is_empty() && !running.iter().any(|name| name == "vodka.exe"
+                    || name.eq_ignore_ascii_case(&exe)), "Close the game before updating VISE.");
+            }
+            mods::vise_update::install(&state.base, &root, prepared)
+        })())
+    }).await.map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 fn check_mods_dir(config: Config, path: PathBuf) -> Reply<PathBuf> {
     reply(mods::validate_extra_dir(&config, &path))
@@ -777,6 +824,8 @@ fn main() {
             open_logs,
             open_cache,
             list_mods,
+            check_vise_update,
+            install_vise_update,
             check_mods_dir,
             toggle_mod,
             open_mods_folder,

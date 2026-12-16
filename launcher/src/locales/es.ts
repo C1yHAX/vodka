@@ -477,6 +477,8 @@ export default {
   "Hold for Quick Navigation. Press Space while holding to cycle cameras.": "Mantén pulsado para abrir la navegación rápida. Sin soltar, pulsa Space para cambiar de cámara.",
   "Check for updates": "Buscar actualizaciones",
   "Check for updates (GitHub, mirror git.gtahub.st)": "Buscar actualizaciones (GitHub y servidor alternativo git.gtahub.st)",
+  "A matching Keys build is required. Your files are unchanged.": "Se necesita una versión compatible de Keys. Tus archivos siguen intactos.",
+  "The older archive identifies original files. Changes are backed up before installation.": "El archivo anterior permite identificar los originales. Se crea una copia de seguridad antes de instalar.",
   "Check the VISE installation.": "Comprueba la instalación de VISE.",
   "Check the console for mods that failed to load.": "Consulta la consola para ver qué mods no se han podido cargar.",
   "Check the game files.": "Verifica los archivos del juego.",

@@ -498,6 +498,8 @@ export default {
   "Hold for Quick Navigation. Press Space while holding to cycle cameras.": "按住可開啟快速導覽。按住的同時按 Space 可切換鏡頭。",
   "Check for updates": "檢查更新",
   "Check for updates (GitHub, mirror git.gtahub.st)": "檢查更新（GitHub 或 git.gtahub.st 鏡像站）",
+  "A matching Keys build is required. Your files are unchanged.": "需要相容的 Keys 版本。你的檔案未變更。",
+  "The older archive identifies original files. Changes are backed up before installation.": "舊版壓縮檔可用來識別原始檔案。安裝前會先備份受影響的檔案。",
   "Check the VISE installation.": "請檢查 VISE 是否已正確安裝。",
   "Check the console for mods that failed to load.": "請在主控台查看哪些模組載入失敗。",
   "Check the game files.": "檢查遊戲檔案。",

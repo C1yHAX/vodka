@@ -14,6 +14,8 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Config;
 
+pub mod vise_update;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModList {
@@ -50,6 +52,7 @@ pub struct ModEntry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Vise {
+    pub version: Option<String>,
     pub dir: PathBuf,
     pub enabled: bool,
     pub can_toggle: bool,
@@ -473,20 +476,24 @@ fn read_optional(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-fn verify_proxy(dir: &Path, path: &Path) -> Result<()> {
-    // The Windows installer only tracks names, which outlive a replacement DLL.
-    // Identify the actual adapter via its bootstrap export lookup and environment
-    // flag (VISE adapters/xinput1_4/proxy.cpp), without executing it.
-    let bytes = read_optional(path, 16 * 1024 * 1024)?.context("VISE proxy is missing")?;
+fn is_vise_proxy(bytes: &[u8]) -> bool {
     let bootstrap = b"vise_core_bootstrap\0";
     let flag: Vec<u8> = "VISE_XINPUT_NO_BOOTSTRAP\0"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect();
+    bytes.starts_with(b"MZ")
+        && bytes.windows(bootstrap.len()).any(|s| s == bootstrap)
+        && bytes.windows(flag.len()).any(|s| s == flag)
+}
+
+fn verify_proxy(dir: &Path, path: &Path) -> Result<()> {
+    // The Windows installer only tracks names, which outlive a replacement DLL.
+    // Identify the actual adapter via its bootstrap export lookup and environment
+    // flag (VISE adapters/xinput1_4/proxy.cpp), without executing it.
+    let bytes = read_optional(path, 16 * 1024 * 1024)?.context("VISE proxy is missing")?;
     ensure!(
-        bytes.starts_with(b"MZ")
-            && bytes.windows(bootstrap.len()).any(|s| s == bootstrap)
-            && bytes.windows(flag.len()).any(|s| s == flag),
+        is_vise_proxy(&bytes),
         "Cannot verify {} as the VISE proxy. It was left untouched.",
         path.display()
     );
@@ -553,7 +560,7 @@ fn proxy(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn vise_root(config: &Config) -> Result<Option<&Path>> {
+pub fn vise_root(config: &Config) -> Result<Option<&Path>> {
     let dir = runner(config)?;
     Ok(metadata(&dir.join("vise_core.dll"))?
         .filter(|m| m.is_file())
@@ -650,6 +657,7 @@ fn vise(config: &Config, warnings: &mut Vec<String>) -> Result<Option<Vise>> {
         }
     };
     Ok(Some(Vise {
+        version: vise_update::local(dir).ok().map(|(version, _)| version),
         dir: dir.to_owned(),
         enabled,
         can_toggle,

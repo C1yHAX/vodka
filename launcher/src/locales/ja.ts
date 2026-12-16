@@ -408,6 +408,8 @@ export default {
   "Changes save automatically": "変更は自動で保存されます",
   "Hold for Quick Navigation. Press Space while holding to cycle cameras.": "長押しでクイックナビゲーションを開きます。そのまま Space を押すとカメラを切り替えられます。",
   "Check for updates": "更新を確認",
+  "A matching Keys build is required. Your files are unchanged.": "対応する Keys ビルドが必要です。ファイルは変更されていません。",
+  "The older archive identifies original files. Changes are backed up before installation.": "旧版のアーカイブで元のファイルを確認し、インストール前に対象ファイルをバックアップします。",
   "Check the VISE installation.": "VISE のインストールを確認してください。",
   "Check the game folder and verify the executable.": "ゲームフォルダーを確認し、実行ファイルを検証してください。",
   "Check your mod folders.": "MOD フォルダーを確認してください。",

@@ -78,3 +78,21 @@ test('an installed package with a mismatched hash still needs repair', () => {
   assert.deepEqual(plan.pending.map(p => p.id), ['fsr'])
   assert.equal(plan.verified, 2)
 })
+
+test('VISE check, safe update, rollback location and protected Keys state', async () => {
+  const list = fixture()
+  list.vise.version = '0.6.0'
+  list.vise.canToggle = true
+  const offer = { installed: '0.6.0', latest: { version: '0.6.2' }, baseline: {}, compatible: true, keys: true }
+  const render = (status, busy = false) => renderMods(list, '', false, busy, status)
+  assert.match(render({busy:'check'}), /data-action="vise-check" disabled/)
+  assert.match(render({offer}), /VISE 0.6.0 · Keys/)
+  assert.match(render({offer}), /data-action="vise-install"/)
+  assert.match(render({offer}, true), /data-action="vise-install" disabled/)
+  assert.doesNotMatch(render({offer:{...offer, compatible:false, baseline:null}}), /data-action="vise-install"/)
+  assert.match(render({offer:{...offer, compatible:false, baseline:null}}), /matching Keys build/)
+  assert.doesNotMatch(render({offer:{...offer, baseline:null}}), /data-action="vise-install"/)
+  assert.match(render({error:'<bad>',backup:'<folder>'}), /&lt;bad&gt;/)
+  assert.doesNotMatch(render({error:'<bad>',backup:'<folder>'}), /<bad>|<folder>/)
+  assert.doesNotMatch(renderMods({...list,vise:null}, '', false, false, {offer}), /data-action="vise-/)
+})

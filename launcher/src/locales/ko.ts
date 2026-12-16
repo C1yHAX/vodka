@@ -493,6 +493,8 @@ export default {
   "Hold for Quick Navigation. Press Space while holding to cycle cameras.": "길게 누르면 빠른 탐색을 엽니다. 누른 채로 Space 키를 누르면 카메라를 전환합니다.",
   "Check for updates": "업데이트 확인",
   "Check for updates (GitHub, mirror git.gtahub.st)": "업데이트 확인 (GitHub, 미러 git.gtahub.st)",
+  "A matching Keys build is required. Your files are unchanged.": "호환되는 Keys 빌드가 필요합니다. 파일은 변경되지 않았습니다.",
+  "The older archive identifies original files. Changes are backed up before installation.": "이전 버전의 압축 파일로 원본을 확인하고 설치 전에 대상 파일을 백업합니다.",
   "Check the VISE installation.": "VISE가 올바르게 설치되었는지 확인하세요.",
   "Check the console for mods that failed to load.": "불러오지 못한 모드는 콘솔에서 확인하세요.",
   "Check the game files.": "게임 파일을 확인하세요.",

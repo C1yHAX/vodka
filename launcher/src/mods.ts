@@ -5,6 +5,7 @@ import { esc, renderSwitch } from './ui'
 type ModFile = { name: string; enabled: boolean; conflict: boolean }
 type NativeMod = ModFile & { path: string; folder: string; shadowed: boolean; viaViceHook: boolean }
 type Vise = {
+  version?: string | null
   enabled: boolean; canToggle: boolean; pluginsDir: string; scriptsDir: string
   watch: boolean; plugins: ModFile[]; scripts: ModFile[]
 }
@@ -23,7 +24,53 @@ export type ModChange =
   | { kind: 'file'; path: string }
   | { kind: 'plugin' | 'script'; name: string }
 
-export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean) {
+export interface ViseBundle {
+  version: string
+  name: string
+  size: number
+  sha256: string
+}
+export interface ViseOffer {
+  installed: string
+  latest: ViseBundle
+  baseline: ViseBundle | null
+  keys: boolean
+  compatible: boolean
+}
+export interface ViseUpdate {
+  exe: string
+  version: string
+  busy?: 'check' | 'install'
+  offer?: ViseOffer
+  error?: string
+  backup?: string
+}
+
+function renderViseUpdate(vise: Vise, update: ViseUpdate, busy: boolean): string {
+  const { offer, error, backup } = update
+  const version = vise.version
+  const available = offer && (offer.baseline || !offer.compatible)
+  const detail = update.busy === 'install' ? t('Updating…')
+    : update.busy === 'check' ? t('Checking…')
+    : error ? error
+    : !version ? t('Check the VISE installation.')
+    : available ? t('Available') + ' · VISE ' + offer.latest.version
+    : offer ? t("You're up to date") : ''
+  return `<div class="mod-head vise-update">
+    <div role="status" aria-live="polite">
+      <strong>VISE${version ? ' ' + esc(version) : ''}${offer?.keys ? ' · Keys' : ''}</strong>
+      <p class="setting-desc${error ? ' mod-warning' : ''}">${esc(detail)}</p>
+      ${offer && !offer.compatible ? `<p class="setting-desc mod-warning">${esc(t('A matching Keys build is required. Your files are unchanged.'))}</p>` : ''}
+      ${backup ? `<bdi class="mod-path" dir="ltr">${esc(t('Backups'))} · ${esc(backup)}</bdi>` : ''}
+    </div>
+    <div class="mod-buttons">
+      <button class="btn sm" id="vise-check" data-action="vise-check" ${update.busy || !version ? 'disabled' : ''}>${icons.refresh}${esc(t('Check for updates'))}</button>
+      ${offer?.baseline && offer.compatible && !error ? `<button class="btn sm primary" id="vise-install" data-action="vise-install" ${busy || update.busy || !vise.canToggle ? 'disabled' : ''}>${esc(t('Update v{0}', offer.latest.version))}</button>` : ''}
+    </div>
+  </div>`
+}
+
+export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean, update?: ViseUpdate) {
   const refresh = `<button class="btn sm" id="mods-refresh" data-action="mods-refresh">${icons.refresh}${esc(t('Refresh'))}</button>`
   if (!list) return `<div class="mod-head">${refresh}</div>`
   function folder(kind: string, path: string, title: string) {
@@ -61,6 +108,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
   const visePanel = vise ? `
     <section class="card">
       ${row('VISE', { kind: 'vise' }, vise.enabled, vise.canToggle ? '' : t('Check the VISE installation.'), !vise.canToggle)}
+      ${update ? renderViseUpdate(vise, update, busy) : ''}
       ${group('plugin', vise.pluginsDir, vise.plugins)}
       ${group('script', vise.scriptsDir, vise.scripts)}
       ${vise.scripts.length ? `<p class="setting-desc">${esc(t('Scripts require vise-luau.asi.'))} ${vise.watch ? '' : esc(t('Live reload is off.'))}</p>` : ''}

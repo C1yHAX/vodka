@@ -1,7 +1,10 @@
+import { confirmAction } from '../confirm'
+import { t } from '../i18n'
+import { esc } from '../ui'
 import { setNotice } from '../feedback'
-import { renderMods, type ModChange, type ModList } from '../mods'
+import { renderMods, type ModChange, type ModList, type ViseOffer, type ViseUpdate } from '../mods'
 import { saveConfig } from '../persistence'
-import { el, isBusyProcess } from '../render'
+import { el, formatBytes, isBusyProcess } from '../render'
 import { state } from '../state'
 import { type Page, views } from '../views'
 import { invoke } from '@tauri-apps/api/core'
@@ -9,6 +12,68 @@ import { open } from '@tauri-apps/plugin-dialog'
 
 function modsLocked(): boolean {
   return state.modsBusy || isBusyProcess() || state.stopping || state.runtimeBusy || state.updateInstalling
+}
+
+let update: ViseUpdate | undefined
+let checkedAt = 0
+const supportsViseUpdate = () => state.boot.platform?.updateMode === 'automatic'
+
+function redrawMods(): void {
+  if (state.tab === 'Mods') views.renderPane()
+}
+
+function currentUpdate(): ViseUpdate | undefined {
+  return update?.exe === state.config.paths.larpExe && update?.version === state.mods?.vise?.version ? update : undefined
+}
+
+async function checkVise(manual = false): Promise<void> {
+  const version = state.mods?.vise?.version
+  if (!supportsViseUpdate() || !version || update?.busy === 'install') return
+  if (currentUpdate() && (update?.busy || (!manual && Date.now() - checkedAt < 15 * 60_000))) return
+  checkedAt = Date.now()
+  const request: ViseUpdate = { exe: state.config.paths.larpExe, version, busy: 'check' }
+  update = request
+  redrawMods()
+  try {
+    const offer = await invoke<ViseOffer>('check_vise_update', { larpExe: request.exe })
+    if (offer.installed !== version) throw new Error(t('Check the VISE installation.'))
+    request.offer = offer
+  } catch (error) {
+    request.error = String(error)
+  } finally {
+    request.busy = undefined
+    if (currentUpdate() === request) redrawMods()
+  }
+}
+
+async function installVise(): Promise<void> {
+  const request = currentUpdate()
+  const offer = request?.offer
+  if (modsLocked() || !request || request.busy || request.error || !offer?.compatible || !offer.baseline || !state.mods?.vise?.canToggle) return
+  const title = 'VISE ' + offer.installed + ' → ' + offer.latest.version + (offer.keys ? ' · Keys' : '')
+  const archives = [offer.latest, offer.baseline].map(b =>
+    `<li><bdi dir="ltr" class="mod-path">${esc(b.name)} · ${esc(formatBytes(b.size))}</bdi></li>`).join('')
+  if (!await confirmAction(title, `
+    <p>github.com/letilav0/VISE</p><ul>${archives}</ul>
+    <p>${esc(t('The older archive identifies original files. Changes are backed up before installation.'))}</p>
+    <p>${esc(t('VODKA will verify the download against the SHA-256 checksum from {0}.', 'GitHub'))}</p>`, t('Download and install'))) return
+  if (request !== currentUpdate() || modsLocked()) return
+  await changeMods(async () => {
+    request.busy = 'install'
+    redrawMods()
+    try {
+      const backup = await invoke<string>('install_vise_update', { larpExe: request.exe, expected: offer })
+      request.version = offer.latest.version
+      request.offer = { ...offer, installed: request.version, baseline: null }
+      request.backup = backup
+      setNotice('VISE · ' + t('Installed v{0}', request.version))
+    } catch (error) {
+      request.error = String(error)
+      throw error
+    } finally {
+      request.busy = undefined
+    }
+  })
 }
 
 async function refreshMods(): Promise<void> {
@@ -19,6 +84,8 @@ async function refreshMods(): Promise<void> {
     const next = await invoke<ModList>('list_mods', { config: state.config })
     if (id !== state.modsRequest || root !== state.config.paths.larpExe || extra !== state.config.paths.modsDir) return
     state.mods = next
+    if (!next.vise) update = undefined
+    if (state.tab === 'Mods') void checkVise()
     if (state.tab === 'Mods') views.renderPane()
   } catch (error) {
     if (id === state.modsRequest && state.tab === 'Mods') setNotice(error, true)
@@ -73,7 +140,8 @@ async function chooseModFolder(clear: boolean): Promise<void> {
 }
 
 function renderModsPage(): string {
-  return renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked())
+  return renderMods(state.mods, state.config.paths.modsDir, state.config.launch.disableNativeMods, modsLocked(),
+    supportsViseUpdate() && state.mods?.vise ? currentUpdate() ?? { exe: state.config.paths.larpExe, version: state.mods.vise.version ?? '' } : undefined)
 }
 
 const modsPage: Page = {
@@ -82,6 +150,12 @@ const modsPage: Page = {
 
 async function runModAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   switch (name) {
+    case 'vise-check':
+      await checkVise(true)
+      break
+    case 'vise-install':
+      await installVise()
+      break
     case 'mods-refresh':
       await refreshMods()
       break
